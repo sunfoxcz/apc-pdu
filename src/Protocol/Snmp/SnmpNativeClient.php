@@ -47,10 +47,6 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
      */
     public function getV1Batch(array $oids, string $community): array
     {
-        if ($oids === []) {
-            return [];
-        }
-
         $results = [];
         foreach ($oids as $oid) {
             $results[$oid] = $this->getV1($oid, $community);
@@ -105,10 +101,6 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
         string $privProtocol,
         string $privPassphrase,
     ): array {
-        if ($oids === []) {
-            return [];
-        }
-
         $results = [];
         foreach ($oids as $oid) {
             $results[$oid] = $this->getV3(
@@ -136,7 +128,7 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
             throw new PduException('Native SNMP requires the PHP snmp extension');
         }
 
-        $result = @snmpset($this->host, $community, $oid, $type, $value, $this->timeout, $this->retries);
+        $result = @snmpset($this->host, $community, $oid, $type, $value, $this->timeout, 0);
 
         if ($result === false) {
             $error = error_get_last();
@@ -171,7 +163,7 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
             $type,
             $value,
             $this->timeout,
-            $this->retries,
+            0,
         );
 
         if ($result === false) {

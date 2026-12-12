@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Protocol\Snmp;
 
-use FreeDSx\Snmp\Protocol\ClientProtocolHandler;
+use Closure;
+use FreeDSx\Snmp\Exception\ConnectionException;
+use FreeDSx\Snmp\Module\Authentication\AuthenticationModule;
+use FreeDSx\Snmp\Module\Privacy\AESPrivacyModule;
+use FreeDSx\Snmp\Module\Privacy\DESPrivacyModule;
 use FreeDSx\Snmp\Oid;
+use FreeDSx\Snmp\OidList;
+use FreeDSx\Snmp\Protocol\ClientProtocolHandler;
 use FreeDSx\Snmp\SnmpClient;
 use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpFreeDsxClient\LenientSecurityModelModuleFactory;
@@ -20,37 +26,22 @@ use Throwable;
  */
 final class SnmpFreeDsxClient implements SnmpWritableClientInterface
 {
-    /**
-     * @var array<string, string>
-     */
-    private const AUTH_PROTOCOL_MAP = [
-        'SHA' => 'sha1',
-        'MD5' => 'md5',
-    ];
-
-    /**
-     * @var array<string, string>
-     */
-    private const PRIV_PROTOCOL_MAP = [
-        'AES' => 'aes128',
-        'DES' => 'des',
-    ];
-
     private int $timeoutSeconds;
 
     /**
+     * @param null|Closure(array<string, mixed>): SnmpClient $clientFactory
      * @throws SnmpFreeDsxNotFoundException
      */
     public function __construct(
         private string $host,
         int $timeout = 1000000,
         private int $retries = 3,
+        private ?Closure $clientFactory = null,
     ) {
-        if (!class_exists(SnmpClient::class)) {
+        if (!self::isAvailable()) {
             throw new SnmpFreeDsxNotFoundException();
         }
 
-        // Convert microseconds to seconds with minimum of 1
         $this->timeoutSeconds = max(1, (int) ceil($timeout / 1000000));
     }
 
@@ -59,64 +50,19 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         return class_exists(SnmpClient::class);
     }
 
-    public function getV1(string $oid, string $community): string
+    public function getHost(): string
     {
-        $client = new SnmpClient([
-            'host' => $this->host,
-            'version' => 1,
-            'community' => $community,
-            'timeout_read' => $this->timeoutSeconds,
-            'retries' => $this->retries,
-        ]);
-
-        try {
-            $value = $client->getOid($oid)?->getValue();
-            if ($value === null) {
-                throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
-            }
-            return (string) $value;
-        } catch (PduException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            throw new PduException("SNMP GET failed for OID: {$oid} - {$e->getMessage()}", 0, $e);
-        }
+        return $this->host;
     }
 
-    /**
-     * @inheritDoc
-     */
+    public function getV1(string $oid, string $community): string
+    {
+        return $this->getV1Batch([$oid], $community)[$oid];
+    }
+
     public function getV1Batch(array $oids, string $community): array
     {
-        if ($oids === []) {
-            return [];
-        }
-
-        $client = new SnmpClient([
-            'host' => $this->host,
-            'version' => 1,
-            'community' => $community,
-            'timeout_read' => $this->timeoutSeconds,
-            'retries' => $this->retries,
-        ]);
-
-        try {
-            $response = $client->get(...$oids);
-            $results = [];
-            foreach ($response as $oidObj) {
-                // Normalize OID to have leading dot for consistency
-                $oid = $oidObj->getOid();
-                if (!str_starts_with($oid, '.')) {
-                    $oid = '.' . $oid;
-                }
-                if ($oidObj->getValue() === null) {
-                    throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
-                }
-                $results[$oid] = (string) $oidObj->getValue();
-            }
-            return $results;
-        } catch (Throwable $e) {
-            throw new PduException("SNMP batch GET failed - {$e->getMessage()}", 0, $e);
-        }
+        return $this->read($oids, ['version' => 1, 'community' => $community]);
     }
 
     public function getV3(
@@ -128,31 +74,17 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         string $privProtocol,
         string $privPassphrase,
     ): string {
-        $client = $this->createV3Client(
+        return $this->getV3Batch(
+            [$oid],
             $username,
             $securityLevel,
             $authProtocol,
             $authPassphrase,
             $privProtocol,
             $privPassphrase,
-        );
-
-        try {
-            $value = $client->getOid($oid)?->getValue();
-            if ($value === null) {
-                throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
-            }
-            return (string) $value;
-        } catch (PduException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            throw new PduException("SNMP GET failed for OID: {$oid} - {$e->getMessage()}", 0, $e);
-        }
+        )[$oid];
     }
 
-    /**
-     * @inheritDoc
-     */
     public function getV3Batch(
         array $oids,
         string $username,
@@ -166,100 +98,19 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
             return [];
         }
 
-        $client = $this->createV3Client(
+        return $this->read($oids, $this->v3Options(
             $username,
             $securityLevel,
             $authProtocol,
             $authPassphrase,
             $privProtocol,
             $privPassphrase,
-        );
-
-        try {
-            $response = $client->get(...$oids);
-            $results = [];
-            foreach ($response as $oidObj) {
-                // Normalize OID to have leading dot for consistency
-                $oid = $oidObj->getOid();
-                if (!str_starts_with($oid, '.')) {
-                    $oid = '.' . $oid;
-                }
-                if ($oidObj->getValue() === null) {
-                    throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
-                }
-                $results[$oid] = (string) $oidObj->getValue();
-            }
-            return $results;
-        } catch (Throwable $e) {
-            throw new PduException("SNMP batch GET failed - {$e->getMessage()}", 0, $e);
-        }
-    }
-
-    public function getHost(): string
-    {
-        return $this->host;
-    }
-
-    private function createV3Client(
-        string $username,
-        string $securityLevel,
-        string $authProtocol,
-        string $authPassphrase,
-        string $privProtocol,
-        string $privPassphrase,
-    ): SnmpClient {
-        $useAuth = $securityLevel === 'authPriv' || $securityLevel === 'authNoPriv';
-        $usePriv = $securityLevel === 'authPriv';
-
-        $options = [
-            'host' => $this->host,
-            'version' => 3,
-            'user' => $username,
-            'use_auth' => $useAuth,
-            'use_priv' => $usePriv,
-            'timeout_read' => $this->timeoutSeconds,
-            'retries' => $this->retries,
-        ];
-
-        if ($useAuth) {
-            $options['auth_mech'] = self::AUTH_PROTOCOL_MAP[$authProtocol] ?? 'sha1';
-            $options['auth_pwd'] = $authPassphrase;
-        }
-
-        if ($usePriv) {
-            $options['priv_mech'] = self::PRIV_PROTOCOL_MAP[$privProtocol] ?? 'aes128';
-            $options['priv_pwd'] = $privPassphrase;
-        }
-
-        // Accept plaintext USM reports for time synchronization on APC devices.
-        $options['_protocol_handler'] = new ClientProtocolHandler(
-            $options,
-            null,
-            null,
-            null,
-            new LenientSecurityModelModuleFactory(),
-        );
-
-        return new SnmpClient($options);
+        ));
     }
 
     public function setV1(string $oid, string $type, string $value, string $community): void
     {
-        $client = new SnmpClient([
-            'host' => $this->host,
-            'version' => 1,
-            'community' => $community,
-            'timeout_read' => $this->timeoutSeconds,
-            'retries' => $this->retries,
-        ]);
-
-        try {
-            $client->set($this->createOidWithValue($oid, $type, $value));
-        } catch (PduException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            throw new PduException("SNMP SET failed for OID: {$oid} - {$e->getMessage()}", 0, $e);
-        }
+        $this->write($oid, $type, $value, ['version' => 1, 'community' => $community]);
     }
 
     public function setV3(
@@ -273,32 +124,132 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         string $privProtocol,
         string $privPassphrase,
     ): void {
-        $client = $this->createV3Client(
+        $this->write($oid, $type, $value, $this->v3Options(
             $username,
             $securityLevel,
             $authProtocol,
             $authPassphrase,
             $privProtocol,
             $privPassphrase,
-        );
+        ));
+    }
+
+    /**
+     * @param array<string> $oids
+     * @param array<string, mixed> $options
+     * @return array<string, string>
+     */
+    private function read(array $oids, array $options): array
+    {
+        if ($oids === []) {
+            return [];
+        }
+
+        $values = [];
+        foreach ($this->request(array_values($oids), $options) as $binding) {
+            $values[ltrim($binding->getOid(), '.')] = $binding->getValue();
+        }
+
+        $results = [];
+        foreach ($oids as $oid) {
+            $value = $values[ltrim($oid, '.')] ?? throw new PduException("Missing SNMP response for OID: {$oid}");
+            $results[$oid] = (string) $value;
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param list<string> $oids
+     * @param array<string, mixed> $options
+     */
+    private function request(array $oids, array $options): OidList
+    {
+        // FreeDSx does not retry timed-out requests. Only repeat reads.
+        $remaining = $this->retries;
+        while (true) {
+            try {
+                return $this->createClient($options)->get(...$oids);
+            } catch (Throwable $e) {
+                if ($e instanceof ConnectionException && $remaining-- > 0) {
+                    continue;
+                }
+
+                throw new PduException("SNMP GET failed - {$e->getMessage()}", 0, $e);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $options */
+    private function write(string $oid, string $type, string $value, array $options): void
+    {
+        $binding = match ($type) {
+            'i' => Oid::fromInteger($oid, (int) $value),
+            's' => Oid::fromString($oid, $value),
+            default => throw new PduException("Unsupported SNMP SET type: {$type}"),
+        };
 
         try {
-            $client->set($this->createOidWithValue($oid, $type, $value));
-        } catch (PduException $e) {
-            throw $e;
+            $this->createClient($options)->set($binding);
         } catch (Throwable $e) {
             throw new PduException("SNMP SET failed for OID: {$oid} - {$e->getMessage()}", 0, $e);
         }
     }
 
-    /**
-     * Create an Oid object with the appropriate value type for FreeDSx.
-     */
-    private function createOidWithValue(string $oid, string $type, string $value): Oid
+    /** @param array<string, mixed> $options */
+    private function createClient(array $options): SnmpClient
     {
-        return match ($type) {
-            'i' => Oid::fromInteger($oid, (int) $value),
-            default => Oid::fromString($oid, $value),
-        };
+        $options['host'] = $this->host;
+        $options['timeout_read'] = $this->timeoutSeconds;
+        if ($options['version'] === 3) {
+            // Accept plaintext USM reports for time synchronization on APC devices.
+            $options['_protocol_handler'] = new ClientProtocolHandler(
+                $options,
+                securityModelFactory: new LenientSecurityModelModuleFactory(),
+            );
+        }
+
+        return $this->clientFactory === null ? new SnmpClient($options) : ($this->clientFactory)($options);
+    }
+
+    /** @return array<string, mixed> */
+    private function v3Options(
+        string $username,
+        string $securityLevel,
+        string $authProtocol,
+        string $authPassphrase,
+        string $privProtocol,
+        string $privPassphrase,
+    ): array {
+        if (!in_array($securityLevel, ['noAuthNoPriv', 'authNoPriv', 'authPriv'], true)) {
+            throw new PduException('Unknown SNMPv3 security level');
+        }
+
+        $options = [
+            'version' => 3,
+            'user' => $username,
+            'use_auth' => $securityLevel !== 'noAuthNoPriv',
+            'use_priv' => $securityLevel === 'authPriv',
+        ];
+        if ($options['use_auth']) {
+            $auth = strtolower(str_replace('-', '', $authProtocol));
+            $auth = $auth === 'sha' ? 'sha1' : $auth;
+            if (!in_array($auth, AuthenticationModule::supports(), true)) {
+                throw new PduException('Unsupported FreeDSx authentication protocol');
+            }
+            $options['auth_mech'] = $auth;
+            $options['auth_pwd'] = $authPassphrase;
+        }
+        if ($options['use_priv']) {
+            $priv = strtolower($privProtocol);
+            $priv = $priv === 'aes' ? 'aes128' : $priv;
+            if (!in_array($priv, [...AESPrivacyModule::supports(), ...DESPrivacyModule::supports()], true)) {
+                throw new PduException('Unsupported FreeDSx privacy protocol');
+            }
+            $options['priv_mech'] = $priv;
+            $options['priv_pwd'] = $privPassphrase;
+        }
+
+        return $options;
     }
 }

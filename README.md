@@ -41,6 +41,9 @@ $pdu = ApcPduFactory::snmpV3(
 );
 ```
 
+SNMPv3 privacy requires an authentication passphrase. The FreeDSx backend accepts
+algorithm names case-insensitively and throws `PduException` for unsupported algorithms.
+
 ### Client Implementations
 
 The library provides multiple SNMP client implementations with automatic discovery:
@@ -83,6 +86,17 @@ $pdu = ApcPduFactory::snmpV3Native($host, $user, $authPass, $privPass);
 $pdu = ApcPduFactory::ssh($host, $sshUser, $sshPass);
 ```
 
+The SNMP factories accept a timeout in microseconds and a retry count for reads.
+For example, use the following to make a single attempt per read.
+
+```php
+$pdu = ApcPduFactory::snmpV3($host, $user, $authPass, $privPass, timeout: 1000000, retries: 0);
+```
+
+By default, the clients allow three retries. FreeDSx retries connection failures only.
+A write timeout leaves the outcome uncertain, so the clients do not retry timed-out
+SET requests. Check the actual state or counter before repeating a command.
+
 ### Performance Comparison
 
 Historical results for SNMPv3 on an AP8653. The outlet benchmarks have since changed to read the current API.
@@ -100,7 +114,8 @@ Historical results for SNMPv3 on an AP8653. The outlet benchmarks have since cha
 set of metrics (Power, Energy, ApparentPower, PowerFactor, Current, Name) and
 cannot retrieve full device/outlet status. Partial status objects use `-1` for
 missing power, peak power, apparent power, power factor, energy, current and
-power thresholds. A measured zero is preserved.
+power thresholds. A measured zero is preserved. Outlet readings require a success
+response from the CLI. If every requested metric fails, SSH throws `PduException`.
 
 **Recommendations:**
 - **Native**: Good for simple single-metric queries, requires `ext-snmp`
@@ -208,9 +223,13 @@ foreach ($pduInfo->outlets as $outlet) {
     echo $outlet->name . ': ' . $outlet->powerW . 'W';
 }
 
-// Get complete dump of all PDUs (stops when PDU not found)
+// Read up to four PDUs, stopping at the first device error
 $status = $pdu->getFullStatus();
 ```
+
+`getPduInfo()` skips outlets that fail to respond. Check the returned outlet keys
+before treating the result as complete. A device error ends `getFullStatus()` early,
+so an empty array can also mean the first PDU was unreachable.
 
 ### Network Port Sharing (NPS)
 
@@ -353,15 +372,8 @@ Keep numeric expectations independent of the generated code.
 ### Running Tests with Docker
 
 ```bash
-# Create .env file with your PDU credentials
-cp .env.example .env
-# Edit .env with your settings
-
-# Run unit tests (default)
-docker compose run --rm php
-
-# Run integration tests (requires real PDU, review write operations first)
-docker compose run --rm integration
+# Run unit tests without device credentials
+docker compose run --rm unit
 
 # Run PHPStan analysis
 docker compose run --rm phpstan
@@ -371,6 +383,9 @@ docker compose run --rm phpcs
 
 # Auto-fix PSR-12 violations
 docker compose run --rm phpcbf
+
+# Only for live checks, configure .env using .env.example and review the target first
+docker compose run --rm integration
 
 # Run benchmark (requires real PDU)
 docker compose run --rm php bin/benchmark --help

@@ -192,23 +192,13 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
     private function parseBatchOutput(array $oids, string $output): array
     {
         $lines = explode("\n", $output);
-        $results = [];
-
         if (count($lines) !== count($oids)) {
             throw new PduException(
-                sprintf(
-                    'SNMP GET failed: expected %d values, got %d',
-                    count($oids),
-                    count($lines),
-                ),
+                sprintf('SNMP GET failed: expected %d values, got %d', count($oids), count($lines)),
             );
         }
 
-        foreach ($oids as $i => $oid) {
-            $results[$oid] = $lines[$i];
-        }
-
-        return $results;
+        return array_combine($oids, $lines);
     }
 
     public function setV1(string $oid, string $type, string $value, string $community): void
@@ -216,10 +206,9 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $timeoutSeconds = (int) ceil($this->timeout / 1000000);
 
         $cmd = sprintf(
-            'snmpset -v1 -c %s -t %d -r %d %s %s %s %s 2>&1',
+            'snmpset -v1 -c %s -t %d -r 0 %s %s %s %s 2>&1',
             escapeshellarg($community),
             $timeoutSeconds,
-            $this->retries,
             escapeshellarg($this->host),
             escapeshellarg($oid),
             escapeshellarg($type),
@@ -243,12 +232,11 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $timeoutSeconds = (int) ceil($this->timeout / 1000000);
 
         $cmd = sprintf(
-            'snmpset -v3 -l %s -u %s %s -t %d -r %d %s %s %s %s 2>&1',
+            'snmpset -v3 -l %s -u %s %s -t %d -r 0 %s %s %s %s 2>&1',
             escapeshellarg($securityLevel),
             escapeshellarg($username),
             $this->securityOptions($securityLevel, $authProtocol, $authPassphrase, $privProtocol, $privPassphrase),
             $timeoutSeconds,
-            $this->retries,
             escapeshellarg($this->host),
             escapeshellarg($oid),
             escapeshellarg($type),

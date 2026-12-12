@@ -310,4 +310,10 @@ class SnmpV3ProviderTest extends TestCase
 
         $this->assertSame(42, $provider->getOutletsPerPdu());
     }
+
+    public function testPrivacyRequiresAuthentication(): void
+    {
+        $this->expectException(PduException::class);
+        new SnmpV3Provider($this->createStub(SnmpClientInterface::class), 'monitor', '', 'priv');
+    }
 }

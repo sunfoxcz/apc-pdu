@@ -86,45 +86,29 @@ final class ApcCliParser
         throw new PduException("Could not parse outlet name from: {$output}");
     }
 
-    /**
-     * Parse outlet current from CLI output.
-     * Example output: "olReading 1 current\n 1: sm51: 0.5 A\nE000: Success\n\napc>"
-     */
     public function parseOutletCurrent(string $output): float
     {
-        // Format: " 1: outlet_name: 0.5 A"
-        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*A\b/im', $output, $matches)) {
-            return (float) $matches[1];
-        }
-
-        throw new PduException("Could not parse outlet current from: {$output}");
+        return $this->parseOutletReading($output, 'A', 'current');
     }
 
-    /**
-     * Parse outlet power from CLI output.
-     * Example output: "olReading 1 power\n 1: sm51: 0 W\nE000: Success\n\napc>"
-     */
     public function parseOutletPower(string $output): float
     {
-        // Format: " 1: outlet_name: 0 W"
-        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*W\b/im', $output, $matches)) {
-            return (float) $matches[1];
-        }
-
-        throw new PduException("Could not parse outlet power from: {$output}");
+        return $this->parseOutletReading($output, 'W', 'power');
     }
 
-    /**
-     * Parse outlet energy from CLI output.
-     * Example output: "olReading 1 energy\n 1: sm51: 12.34 kWh\nE000: Success\n\napc>"
-     */
     public function parseOutletEnergy(string $output): float
     {
-        // Format: " 1: outlet_name: 12.34 kWh"
-        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*kWh\b/im', $output, $matches)) {
+        return $this->parseOutletReading($output, 'kWh', 'energy');
+    }
+
+    private function parseOutletReading(string $output, string $unit, string $metric): float
+    {
+        // Names may contain colons and numbers. Only the last field before E000 is a reading.
+        $pattern = '/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*' . $unit . '\h*\R\s*E000:\h*Success\h*\r?$/im';
+        if (preg_match($pattern, $output, $matches)) {
             return (float) $matches[1];
         }
 
-        throw new PduException("Could not parse outlet energy from: {$output}");
+        throw new PduException("Could not parse outlet {$metric} from: {$output}");
     }
 }

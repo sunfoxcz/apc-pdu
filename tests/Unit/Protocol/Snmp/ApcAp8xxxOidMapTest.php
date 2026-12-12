@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Tests\Unit\Protocol\Snmp;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\Protocol\Snmp\ApcAp8xxxOidMap;
@@ -355,5 +357,13 @@ class ApcAp8xxxOidMapTest extends TestCase
     {
         $oid = $this->oidMap->outletsPeakPowerResetOid(4);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.13.4', $oid);
+    }
+
+    #[TestWith([0])]
+    #[TestWith([5])]
+    public function testResetRejectsInvalidDeviceRows(int $row): void
+    {
+        $this->expectException(PduException::class);
+        $this->oidMap->deviceEnergyResetOid($row);
     }
 }

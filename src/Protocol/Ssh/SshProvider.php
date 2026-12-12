@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Protocol\Ssh;
 
+use Closure;
 use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\PduException;
@@ -12,17 +13,20 @@ use Sunfox\ApcPdu\Protocol\ProtocolProviderInterface;
 
 final class SshProvider implements ProtocolProviderInterface
 {
-    private SshClient $client;
+    /** @var Closure(string): string */
+    private Closure $execute;
     private ApcCliParser $parser;
 
+    /** @param null|Closure(string): string $execute */
     public function __construct(
-        string $host,
+        private string $host,
         string $username,
         string $password,
         private int $outletsPerPdu = 24,
         int $port = 22,
+        ?Closure $execute = null,
     ) {
-        $this->client = new SshClient($host, $username, $password, $port);
+        $this->execute = $execute ?? (new SshClient($host, $username, $password, $port))->execute(...);
         $this->parser = new ApcCliParser();
     }
 
@@ -34,53 +38,23 @@ final class SshProvider implements ProtocolProviderInterface
         // Format: devReading [id#:]<power | energy | appower | pf>
         $prefix = $pduIndex > 1 ? "{$pduIndex}:" : '';
 
-        $command = match ($metric) {
-            DeviceMetric::Power => "devReading {$prefix}power",
-            DeviceMetric::Energy => "devReading {$prefix}energy",
-            DeviceMetric::ApparentPower => "devReading {$prefix}appower",
-            DeviceMetric::PowerFactor => "devReading {$prefix}pf",
+        [$key, $parse] = match ($metric) {
+            DeviceMetric::Power => ['power', $this->parser->parseDevicePower(...)],
+            DeviceMetric::Energy => ['energy', $this->parser->parseDeviceEnergy(...)],
+            DeviceMetric::ApparentPower => ['appower', $this->parser->parseApparentPower(...)],
+            DeviceMetric::PowerFactor => ['pf', $this->parser->parsePowerFactor(...)],
             default => throw new PduException("Device metric {$metric->value} not available via SSH"),
         };
 
-        $output = $this->client->execute($command);
-
-        return match ($metric) {
-            DeviceMetric::Power => $this->parser->parseDevicePower($output),
-            DeviceMetric::Energy => $this->parser->parseDeviceEnergy($output),
-            DeviceMetric::ApparentPower => $this->parser->parseApparentPower($output),
-            DeviceMetric::PowerFactor => $this->parser->parsePowerFactor($output),
-            default => throw new PduException("Device metric {$metric->value} not available via SSH"),
-        };
+        return $parse(($this->execute)("devReading {$prefix}{$key}"));
     }
 
-    /**
-     * @inheritDoc
-     */
     public function getDeviceMetricsBatch(int $pduIndex): array
     {
-        // SSH doesn't support batching, get metrics one by one
-        $results = [];
-        $availableMetrics = [
-            DeviceMetric::Power,
-            DeviceMetric::Energy,
-            DeviceMetric::ApparentPower,
-            DeviceMetric::PowerFactor,
-        ];
-
-        foreach ($availableMetrics as $metric) {
-            try {
-                $results[$metric->value] = $this->getDeviceMetric($metric, $pduIndex);
-            } catch (PduException $e) {
-                // Skip unavailable metrics
-                $lastError = $e;
-            }
-        }
-
-        if ($results === [] && isset($lastError)) {
-            throw $lastError;
-        }
-
-        return $results;
+        return $this->readAvailable(
+            [DeviceMetric::Power, DeviceMetric::Energy, DeviceMetric::ApparentPower, DeviceMetric::PowerFactor],
+            fn(DeviceMetric $metric) => $this->getDeviceMetric($metric, $pduIndex),
+        );
     }
 
     public function getOutletMetric(PduOutletMetric $metric, int $pduIndex, int $outletNumber): float|int|string
@@ -93,48 +67,38 @@ final class SshProvider implements ProtocolProviderInterface
         // Calculate global outlet number for NPS
         $globalOutlet = (($pduIndex - 1) * $this->outletsPerPdu) + $outletNumber;
 
-        // APC CLI commands for outlet metrics
-        // Format: olReading <outlet#> <current | power | energy>
-        //         olName <outlet#>
-        $command = match (true) {
-            $metric === OutletMetric::Name => "olName {$globalOutlet}",
-            $metric === OutletMetric::Current => "olReading {$globalOutlet} current",
-            $metric === OutletMetric::Power => "olReading {$globalOutlet} power",
-            $metric === OutletMetric::Energy => "olReading {$globalOutlet} energy",
-            $metric === OutletMetric::Index => throw new PduException('Index metric not available via SSH'),
+        [$command, $parse] = match ($metric) {
+            OutletMetric::Name => ["olName {$globalOutlet}", $this->parser->parseOutletName(...)],
+            OutletMetric::Current => ["olReading {$globalOutlet} current", $this->parser->parseOutletCurrent(...)],
+            OutletMetric::Power => ["olReading {$globalOutlet} power", $this->parser->parseOutletPower(...)],
+            OutletMetric::Energy => ["olReading {$globalOutlet} energy", $this->parser->parseOutletEnergy(...)],
             default => throw new PduException('Outlet metric not available via SSH'),
         };
 
-        $output = $this->client->execute($command);
+        return $parse(($this->execute)($command));
+    }
 
-        return match (true) {
-            $metric === OutletMetric::Name => $this->parser->parseOutletName($output),
-            $metric === OutletMetric::Current => $this->parser->parseOutletCurrent($output),
-            $metric === OutletMetric::Power => $this->parser->parseOutletPower($output),
-            $metric === OutletMetric::Energy => $this->parser->parseOutletEnergy($output),
-            default => throw new PduException('Outlet metric not available via SSH'),
-        };
+    public function getOutletMetricsBatch(int $pduIndex, int $outletNumber): array
+    {
+        return $this->readAvailable(
+            [OutletMetric::Name, OutletMetric::Current, OutletMetric::Power, OutletMetric::Energy],
+            fn(OutletMetric $metric) => $this->getOutletMetric($metric, $pduIndex, $outletNumber),
+        );
     }
 
     /**
-     * @inheritDoc
+     * @template T of DeviceMetric|OutletMetric
+     * @param non-empty-list<T> $metrics
+     * @param Closure(T): (float|int|string) $read
+     * @return array<string, float|int|string>
      */
-    public function getOutletMetricsBatch(int $pduIndex, int $outletNumber): array
+    private function readAvailable(array $metrics, Closure $read): array
     {
-        // SSH doesn't support batching, get metrics one by one
         $results = [];
-        $availableMetrics = [
-            OutletMetric::Name,
-            OutletMetric::Current,
-            OutletMetric::Power,
-            OutletMetric::Energy,
-        ];
-
-        foreach ($availableMetrics as $metric) {
+        foreach ($metrics as $metric) {
             try {
-                $results[$metric->value] = $this->getOutletMetric($metric, $pduIndex, $outletNumber);
+                $results[$metric->value] = $read($metric);
             } catch (PduException $e) {
-                // Skip unavailable metrics
                 $lastError = $e;
             }
         }
@@ -155,7 +119,7 @@ final class SshProvider implements ProtocolProviderInterface
 
     public function getHost(): string
     {
-        return $this->client->getHost();
+        return $this->host;
     }
 
     public function getOutletsPerPdu(): int

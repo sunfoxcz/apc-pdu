@@ -90,7 +90,8 @@ final class ApcPdu
     {
         $outlets = [];
 
-        for ($i = 1; $i <= $this->protocol->getOutletsPerPdu(); $i++) {
+        $count = $this->getOutletsPerPdu();
+        for ($i = 1; $i <= $count; $i++) {
             $outlets[$i] = $this->getOutlet($i, $pduIndex);
         }
 
@@ -238,11 +239,10 @@ final class ApcPdu
      */
     private function getWritableProtocol(): WritableProtocolProviderInterface
     {
-        if (!$this->isWritable()) {
+        if (!$this->protocol instanceof WritableProtocolProviderInterface || !$this->protocol->isWritable()) {
             throw new PduException('Protocol does not support write operations');
         }
 
-        /** @var WritableProtocolProviderInterface */
         return $this->protocol;
     }
 }

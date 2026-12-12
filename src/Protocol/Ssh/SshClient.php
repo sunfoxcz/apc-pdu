@@ -26,14 +26,16 @@ final class SshClient
         // Clear any pending output
         $this->readOutput(100);
 
-        // Send command
-        fwrite($this->shell, $command . "\n");
+        $line = $command . "\n";
+        if (@fwrite($this->shell, $line) !== strlen($line)) {
+            // A partial command must not be joined to the next one.
+            $this->shell = null;
+            throw new PduException('Failed to send SSH command');
+        }
 
         // Wait for response and read output
         usleep(300000); // 300ms delay for command execution
-        $output = $this->readOutput(500);
-
-        return $output;
+        return $this->readOutput(500);
     }
 
     public function getHost(): string

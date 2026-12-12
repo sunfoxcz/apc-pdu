@@ -55,7 +55,7 @@ final class ApcPduOutlet
      */
     public function getName(): string
     {
-        return (string) $this->protocol->getOutletMetric(OutletMetric::Name, $this->pduIndex, $this->outletNumber);
+        return (string) $this->getMetric(OutletMetric::Name);
     }
 
     /**
@@ -63,7 +63,7 @@ final class ApcPduOutlet
      */
     public function getIndex(): int
     {
-        return (int) $this->protocol->getOutletMetric(OutletMetric::Index, $this->pduIndex, $this->outletNumber);
+        return (int) $this->getMetric(OutletMetric::Index);
     }
 
     /**
@@ -71,7 +71,7 @@ final class ApcPduOutlet
      */
     public function getState(): PowerState
     {
-        $value = (int) $this->protocol->getOutletMetric(OutletMetric::State, $this->pduIndex, $this->outletNumber);
+        $value = (int) $this->getMetric(OutletMetric::State);
 
         return PowerState::tryFrom($value) ?? PowerState::Unknown;
     }
@@ -81,7 +81,7 @@ final class ApcPduOutlet
      */
     public function getCurrent(): float
     {
-        return (float) $this->protocol->getOutletMetric(OutletMetric::Current, $this->pduIndex, $this->outletNumber);
+        return (float) $this->getMetric(OutletMetric::Current);
     }
 
     /**
@@ -89,7 +89,7 @@ final class ApcPduOutlet
      */
     public function getPower(): float
     {
-        return (float) $this->protocol->getOutletMetric(OutletMetric::Power, $this->pduIndex, $this->outletNumber);
+        return (float) $this->getMetric(OutletMetric::Power);
     }
 
     /**
@@ -97,7 +97,7 @@ final class ApcPduOutlet
      */
     public function getPeakPower(): float
     {
-        return (float) $this->protocol->getOutletMetric(OutletMetric::PeakPower, $this->pduIndex, $this->outletNumber);
+        return (float) $this->getMetric(OutletMetric::PeakPower);
     }
 
     /**
@@ -105,7 +105,7 @@ final class ApcPduOutlet
      */
     public function getEnergy(): float
     {
-        return (float) $this->protocol->getOutletMetric(OutletMetric::Energy, $this->pduIndex, $this->outletNumber);
+        return (float) $this->getMetric(OutletMetric::Energy);
     }
 
     /**
@@ -113,9 +113,7 @@ final class ApcPduOutlet
      */
     public function getOutletType(): string
     {
-        $metric = OutletMetric::OutletType;
-
-        return (string) $this->protocol->getOutletMetric($metric, $this->pduIndex, $this->outletNumber);
+        return (string) $this->getMetric(OutletMetric::OutletType);
     }
 
     /**
@@ -155,13 +153,7 @@ final class ApcPduOutlet
      */
     public function setName(string $name): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletName($this->pduIndex, $this->outletNumber, $name);
+        $this->getWritableProtocol()->setOutletName($this->pduIndex, $this->outletNumber, $name);
     }
 
     /**
@@ -171,13 +163,7 @@ final class ApcPduOutlet
      */
     public function setState(OutletCommand $command): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletState($this->pduIndex, $this->outletNumber, $command);
+        $this->getWritableProtocol()->setOutletState($this->pduIndex, $this->outletNumber, $command);
     }
 
     /**
@@ -187,13 +173,7 @@ final class ApcPduOutlet
      */
     public function setExternalLink(string $url): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletExternalLink($this->pduIndex, $this->outletNumber, $url);
+        $this->getWritableProtocol()->setOutletExternalLink($this->pduIndex, $this->outletNumber, $url);
     }
 
     /**
@@ -204,13 +184,7 @@ final class ApcPduOutlet
      */
     public function setLowLoadThreshold(int $watts): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletLowLoadThreshold($this->pduIndex, $this->outletNumber, $watts);
+        $this->getWritableProtocol()->setOutletLowLoadThreshold($this->pduIndex, $this->outletNumber, $watts);
     }
 
     /**
@@ -221,13 +195,7 @@ final class ApcPduOutlet
      */
     public function setNearOverloadThreshold(int $watts): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletNearOverloadThreshold($this->pduIndex, $this->outletNumber, $watts);
+        $this->getWritableProtocol()->setOutletNearOverloadThreshold($this->pduIndex, $this->outletNumber, $watts);
     }
 
     /**
@@ -238,13 +206,7 @@ final class ApcPduOutlet
      */
     public function setOverloadThreshold(int $watts): void
     {
-        if (!$this->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
-
-        /** @var WritableProtocolProviderInterface $protocol */
-        $protocol = $this->protocol;
-        $protocol->setOutletOverloadThreshold($this->pduIndex, $this->outletNumber, $watts);
+        $this->getWritableProtocol()->setOutletOverloadThreshold($this->pduIndex, $this->outletNumber, $watts);
     }
 
     /**
@@ -252,9 +214,7 @@ final class ApcPduOutlet
      */
     public function getExternalLink(): string
     {
-        $metric = OutletMetric::ExternalLink;
-
-        return (string) $this->protocol->getOutletMetric($metric, $this->pduIndex, $this->outletNumber);
+        return (string) $this->getMetric(OutletMetric::ExternalLink);
     }
 
     /**
@@ -267,5 +227,14 @@ final class ApcPduOutlet
         }
 
         return $this->protocol->isWritable();
+    }
+
+    private function getWritableProtocol(): WritableProtocolProviderInterface
+    {
+        if (!$this->protocol instanceof WritableProtocolProviderInterface || !$this->protocol->isWritable()) {
+            throw new PduException('Protocol does not support write operations');
+        }
+
+        return $this->protocol;
     }
 }

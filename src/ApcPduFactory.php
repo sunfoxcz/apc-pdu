@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Sunfox\ApcPdu;
 
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpBinaryClient;
+use Sunfox\ApcPdu\Protocol\Snmp\SnmpClientInterface;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpFreeDsxClient;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpNativeClient;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpV1Provider;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpV3Provider;
 use Sunfox\ApcPdu\Protocol\Ssh\SshProvider;
-use Sunfox\ApcPdu\NoSnmpClientAvailableException;
 
 final class ApcPduFactory
 {
@@ -94,17 +94,11 @@ final class ApcPduFactory
         int $timeout = 1000000,
         int $retries = 3,
     ): ApcPdu {
-        if (SnmpBinaryClient::isAvailable()) {
-            return self::snmpV1Binary($host, $community, $outletsPerPdu, $timeout, $retries);
-        }
-        if (SnmpFreeDsxClient::isAvailable()) {
-            return self::snmpV1FreeDsx($host, $community, $outletsPerPdu, $timeout, $retries);
-        }
-        if (SnmpNativeClient::isAvailable()) {
-            return self::snmpV1Native($host, $community, $outletsPerPdu, $timeout, $retries);
-        }
+        $client = self::detectClient($host, $timeout, $retries);
 
-        throw new NoSnmpClientAvailableException();
+        return new ApcPdu(
+            new SnmpV1Provider($client, $community, $outletsPerPdu),
+        );
     }
 
     /**
@@ -227,47 +221,19 @@ final class ApcPduFactory
         int $timeout = 1000000,
         int $retries = 3,
     ): ApcPdu {
-        if (SnmpBinaryClient::isAvailable()) {
-            return self::snmpV3Binary(
-                $host,
-                $username,
-                $authPassphrase,
-                $privPassphrase,
-                $authProtocol,
-                $privProtocol,
-                $outletsPerPdu,
-                $timeout,
-                $retries,
-            );
-        }
-        if (SnmpFreeDsxClient::isAvailable()) {
-            return self::snmpV3FreeDsx(
-                $host,
-                $username,
-                $authPassphrase,
-                $privPassphrase,
-                $authProtocol,
-                $privProtocol,
-                $outletsPerPdu,
-                $timeout,
-                $retries,
-            );
-        }
-        if (SnmpNativeClient::isAvailable()) {
-            return self::snmpV3Native(
-                $host,
-                $username,
-                $authPassphrase,
-                $privPassphrase,
-                $authProtocol,
-                $privProtocol,
-                $outletsPerPdu,
-                $timeout,
-                $retries,
-            );
-        }
+        $client = self::detectClient($host, $timeout, $retries);
 
-        throw new NoSnmpClientAvailableException();
+        return new ApcPdu(
+            new SnmpV3Provider(
+                $client,
+                $username,
+                $authPassphrase,
+                $privPassphrase,
+                $authProtocol,
+                $privProtocol,
+                $outletsPerPdu,
+            ),
+        );
     }
 
     public static function ssh(
@@ -280,5 +246,15 @@ final class ApcPduFactory
         return new ApcPdu(
             new SshProvider($host, $username, $password, $outletsPerPdu, $port),
         );
+    }
+
+    private static function detectClient(string $host, int $timeout, int $retries): SnmpClientInterface
+    {
+        return match (true) {
+            SnmpBinaryClient::isAvailable() => new SnmpBinaryClient($host, $timeout, $retries),
+            SnmpFreeDsxClient::isAvailable() => new SnmpFreeDsxClient($host, $timeout, $retries),
+            SnmpNativeClient::isAvailable() => new SnmpNativeClient($host, $timeout, $retries),
+            default => throw new NoSnmpClientAvailableException(),
+        };
     }
 }

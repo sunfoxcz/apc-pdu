@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Tests\Unit\Protocol\Ssh;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\Protocol\Ssh\ApcCliParser;
@@ -176,5 +177,14 @@ class ApcCliParserTest extends TestCase
     {
         $this->expectException(PduException::class);
         $this->parser->parseDevicePower("E000: Success\n1.2 kWh\n");
+    }
+
+    #[TestWith(['parseOutletPower', " 1: Rack: 150 W\nE001: Failure"])]
+    #[TestWith(['parseOutletCurrent', " 1: Rack: 0.1 A"])]
+    #[TestWith(['parseOutletEnergy', " 1: Rack: 1 kWh: N/A\nE000: Success"])]
+    public function testRejectsFailedOrIncompleteOutletReadings(string $method, string $output): void
+    {
+        $this->expectException(PduException::class);
+        $this->parser->$method($output);
     }
 }

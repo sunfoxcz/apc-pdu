@@ -6,9 +6,12 @@ namespace Sunfox\ApcPdu\Tests\Unit\Protocol\Snmp\SnmpFreeDsxClient;
 
 use FreeDSx\Snmp\Exception\SecurityModelException;
 use FreeDSx\Snmp\Message\AbstractMessageV3;
+use FreeDSx\Snmp\Message\EngineId;
 use FreeDSx\Snmp\Message\MessageHeader;
 use FreeDSx\Snmp\Message\Response\MessageResponseV3;
+use FreeDSx\Snmp\Message\ScopedPduResponse;
 use FreeDSx\Snmp\Message\Security\UsmSecurityParameters;
+use FreeDSx\Snmp\Response\ReportResponse;
 use FreeDSx\Snmp\Module\SecurityModel\UserSecurityModelModule;
 use PHPUnit\Framework\TestCase;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpFreeDsxClient\LenientUserSecurityModelModule;
@@ -112,5 +115,26 @@ class LenientUserSecurityModelModuleTest extends TestCase
         ]);
 
         $this->assertSame($message, $result);
+    }
+
+    public function testPlaintextReportStillRequiresAKnownEngine(): void
+    {
+        $header = $this->createStub(MessageHeader::class);
+        $header->method('hasAuthentication')->willReturn(false);
+        $header->method('hasPrivacy')->willReturn(false);
+        $message = new MessageResponseV3(
+            $header,
+            new ScopedPduResponse($this->createStub(ReportResponse::class)),
+            null,
+            new UsmSecurityParameters(new EngineId('unrecognized', null)),
+        );
+
+        $this->expectException(SecurityModelException::class);
+        $this->expectExceptionMessage('engine ID does not match');
+        (new LenientUserSecurityModelModule())->handleIncomingMessage($message, [
+            'host' => 'unused',
+            'use_auth' => true,
+            'use_priv' => true,
+        ]);
     }
 }

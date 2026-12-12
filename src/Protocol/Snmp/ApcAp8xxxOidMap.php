@@ -64,7 +64,9 @@ final class ApcAp8xxxOidMap
 
     public function outletOid(PduOutletMetric $metric, int $snmpIndex, int $pduIndex = 1): string
     {
-        $oid = match (OutletMetric::from($metric->value())) {
+        $outletMetric = OutletMetric::tryFrom($metric->value())
+            ?? throw new PduException('Unknown outlet metric: ' . $metric->value());
+        $oid = match ($outletMetric) {
             OutletMetric::ModuleIndex => Rpdu2Oid::OutletMeteredStatusIndex,
             OutletMetric::PduIndex => Rpdu2Oid::OutletMeteredStatusModule,
             OutletMetric::Name => Rpdu2Oid::OutletMeteredStatusName,

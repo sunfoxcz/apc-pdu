@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Tests\Unit;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Sunfox\ApcPdu\ApcPdu;
 use Sunfox\ApcPdu\ApcPduFactory;
@@ -63,6 +64,23 @@ class ApcPduTest extends TestCase
         );
 
         $this->assertSame(48, $pdu->getOutletsPerPdu());
+    }
+
+    #[TestWith(['Native'])]
+    #[TestWith(['Binary'])]
+    #[TestWith(['FreeDsx'])]
+    public function testExplicitSnmpFactories(string $backend): void
+    {
+        $v1 = 'snmpV1' . $backend;
+        $v3 = 'snmpV3' . $backend;
+        $clients = [
+            ApcPduFactory::$v1('unused', outletsPerPdu: 12),
+            ApcPduFactory::$v3('unused', 'user', 'auth', outletsPerPdu: 12),
+        ];
+        foreach ($clients as $pdu) {
+            $this->assertSame('unused', $pdu->getHost());
+            $this->assertSame(12, $pdu->getOutletsPerPdu());
+        }
     }
 
     public function testFactorySshCreatesInstance(): void
