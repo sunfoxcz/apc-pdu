@@ -1,0 +1,73 @@
+# APC PDU library
+
+`sunfoxcz/apc-pdu` supports APC AP8XXX rack PDUs over SNMPv1, SNMPv3 and SSH.
+The reference device is an AP8653 with 24 outlets (21 C13 and 3 C19), rPDU firmware 7.1.4 and APC OS 7.1.2.
+
+## Development
+
+- Keep compatibility with PHP 8.2 and later. Use strict types, PSR-12 and PHPStan level 5.
+- Composer maps `Sunfox\ApcPdu\` to `src/`. Keep public API examples in [README.md](README.md) in sync with changes.
+- Keep the SNMP backends optional. Automatic selection tries Net-SNMP binaries, FreeDSx, then the native PHP extension.
+  FreeDSx requires `freedsx/snmp` 0.5.3 or later.
+- Use `master` for the main branch. Explain the reason for behavior changes in commits.
+
+## Checks
+
+Run from the repository root with Composer dependencies installed. These checks require no device credentials.
+
+```sh
+php bin/generate-mib-enums --check
+vendor/bin/phpunit --testsuite Unit
+composer phpstan
+composer phpcs
+```
+
+For a focused test, pass its file to PHPUnit, e.g. `vendor/bin/phpunit tests/Unit/Protocol/Snmp/ApcAp8xxxOidMapTest.php`.
+Docker alternatives are `docker compose run --rm unit`, `docker compose run --rm phpstan` and
+`docker compose run --rm phpcs`. The default PHPUnit suite is `Unit`.
+
+## API and protocols
+
+- Create clients with `ApcPduFactory::snmpV1()`, `snmpV3()` or `ssh()`. Select an explicit backend such as
+  `snmpV3FreeDsx()` when reproducing a client-specific issue.
+- Keep device operations in `ApcPdu` and outlet operations in `ApcPduOutlet`. Use `DeviceMetric` and `OutletMetric`
+  for public metrics. Protocol adapters live under `src/Protocol/`. Report protocol failures as `PduException`.
+- `$pdu->getDeviceStatus(2)` reads PDU 2. `$pdu->getOutlet(5, 2)->getStatus()` reads outlet 5 on that PDU.
+  `getAllOutlets()` returns handles. Call `getStatus()` on each handle to fetch readings.
+- `getPduInfo()` skips failed outlet reads. `getFullStatus()` stops at the first device error.
+  Check coverage before treating a result as complete.
+
+## PowerNet MIB and SNMP
+
+Use the [AP8XXX OID reference](docs/APC_PDU_AP8XXX_OID_Reference.md) and [PowerNet MIB](docs/powernet461.mib)
+to verify the object, table, access, units and index for each operation.
+
+- Map AP8XXX metrics and writes to named `Rpdu2Oid` cases in `src/Protocol/Snmp/ApcAp8xxxOidMap.php`.
+  `RpduOid` covers the legacy branch. Keep numeric OID expectations independent in tests.
+- Regenerate both enums with `php bin/generate-mib-enums`. Never hand-edit `src/Protocol/Snmp/Mib/`.
+  When replacing the MIB, update the generator's default path and documentation, review the generated diff,
+  and verify the counts and indented declarations in `MibEnumTest`. Include the source MIB and both enums together.
+- Network Port Sharing uses PDU rows 1–4 and one-based outlet numbers.
+  Calculate the global index with `outletToSnmpIndex()` using the configured outlets per PDU.
+  With 24 outlets, outlet 5 on PDU 2 has index 29. The shared outlet energy reset time uses device row 2.
+- Keep single and batch reads consistent across both SNMP versions through `SnmpResponseParser`.
+  Device power and apparent power scale by 10 to W and VA. Divide power factor by 100.
+  Divide energy by 10 for kWh and outlet current by 10 for A. The library treats outlet power as W.
+  Device thresholds use tenths of a kW. Outlet thresholds use W.
+- Preserve unsupported device readings as `-1` through conversions. Keep missing readings distinct from zero.
+  Use `LoadStatus::NotSupported` for unavailable load status and `PowerState::Unknown` for an unavailable switch state.
+  Metered outlet state describes load. Switched status uses 1 for off and 2 for on.
+  Immediate commands use 1 for on and 2 for off.
+
+## Live devices
+
+Use mocks for routine development, especially for writes and resets. A reset changes the measurement baseline.
+If a reset receives no confirmation, verify the counter before retrying.
+
+For an authorized live check, review the target and operations first. Keep credentials in the ignored local
+`.env` using `.env.example` as a template. Never overwrite an existing configuration or log secrets.
+On the reference AP8653, use specific SNMP GETs for diagnosis. Subtree walks have been unreliable.
+The tested SNMPv3 profile uses SHA authentication and AES privacy.
+
+`docker compose run --rm integration` runs the hardware suite. SSH integration tests are disabled by default
+because `ext-ssh2` can crash during cleanup. `bin/benchmark` also performs real reads.

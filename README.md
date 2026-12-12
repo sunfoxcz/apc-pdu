@@ -9,7 +9,7 @@ or SSH with Network Port Sharing support.
 - One of the following backends:
   - `ext-snmp` - PHP SNMP extension (for Native client)
   - `net-snmp` - System package (for Binary client)
-  - `freedsx/snmp` - Composer package (for FreeDSx client)
+  - `freedsx/snmp` 0.5.3 or later (for the FreeDSx client)
   - `ext-ssh2` - PHP SSH2 extension (for SSH client)
 
 ## Installation
