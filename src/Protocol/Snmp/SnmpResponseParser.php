@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Protocol\Snmp;
 
+use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\PduException;
+use Sunfox\ApcPdu\PduOutletMetric;
 
 final class SnmpResponseParser
 {
     public function parseNumeric(string $raw): float
     {
-        // Extract value after colon (e.g., "INTEGER: 1234" -> "1234", "Gauge32: 5000" -> "5000")
-        if (preg_match('/:\s*([-]?\d+)/', $raw, $matches)) {
+        $value = trim($raw, " \t\n\r\0\x0B\"");
+        $value = preg_replace('/^(?:INTEGER|Gauge32|Counter32|Counter64|Unsigned32):\s*/i', '', $value) ?? '';
+        if (preg_match('/^[a-zA-Z][\w-]*\((-?\d+)\)$/', $value, $matches)) {
             return (float) $matches[1];
         }
-
-        // Handle raw numeric values (e.g., from FreeDSx client)
-        $value = trim($raw, " \t\n\r\0\x0B\"");
         if (is_numeric($value)) {
             return (float) $value;
         }
@@ -24,43 +24,62 @@ final class SnmpResponseParser
         throw new PduException("Could not parse SNMP value: {$raw}");
     }
 
-    /**
-     * Parse numeric value from batch output (values only, no type prefix).
-     *
-     * With -Oqv flag, snmpget returns just the value without type prefix.
-     * Examples: "1234", "5000", "-10"
-     */
     public function parseNumericBatch(string $raw): float
     {
-        $value = trim($raw, " \t\n\r\0\x0B\"");
-
-        if (is_numeric($value)) {
-            return (float) $value;
-        }
-
-        // Fallback to standard parsing if there's a type prefix
         return $this->parseNumeric($raw);
     }
 
     public function parseString(string $raw): string
     {
-        // Handle type prefix format (e.g., 'STRING: "value"')
-        if (str_starts_with($raw, 'STRING:')) {
-            $value = preg_replace('/^STRING:\s*"?|"?\s*$/', '', $raw);
-            return trim($value ?? '');
+        $value = trim($raw);
+        if (str_starts_with($value, 'STRING:')) {
+            $value = trim(substr($value, 7));
         }
 
-        // Handle raw string values (e.g., from FreeDSx client)
-        return trim($raw, " \t\n\r\0\x0B\"");
+        return trim($value, '"');
+    }
+
+    public function parseStringBatch(string $raw): string
+    {
+        return $this->parseString($raw);
+    }
+
+    public function parseMetric(
+        DeviceMetric|PduOutletMetric $metric,
+        string $raw,
+        ApcAp8xxxOidMap $map,
+    ): float|int|string {
+        if ($metric->isString()) {
+            return $this->parseString($raw);
+        }
+
+        $value = $this->parseNumeric($raw);
+        if ($metric->isInteger()) {
+            return (int) $value;
+        }
+
+        if ($metric instanceof DeviceMetric) {
+            // PowerNet uses -1 for unsupported readings, independent of the measurement unit.
+            return $value === -1.0 ? $value : $value / $map->getDeviceDivisor($metric);
+        }
+
+        return $value / $map->getOutletDivisor($metric);
     }
 
     /**
-     * Parse string value from batch output (values only, no type prefix).
-     *
-     * With -Oqv flag, snmpget returns just the value, possibly quoted.
+     * @param array<string, DeviceMetric|PduOutletMetric> $metrics
+     * @param array<string, string> $rawResults
+     * @return array<string, float|int|string>
      */
-    public function parseStringBatch(string $raw): string
+    public function parseBatch(array $metrics, array $rawResults, ApcAp8xxxOidMap $map): array
     {
-        return trim($raw, " \t\n\r\0\x0B\"");
+        $results = [];
+        foreach ($metrics as $oid => $metric) {
+            $raw = $rawResults[$oid] ?? throw new PduException("Missing SNMP response for OID: {$oid}");
+            $key = $metric instanceof DeviceMetric ? $metric->value : $metric->value();
+            $results[$key] = $this->parseMetric($metric, $raw, $map);
+        }
+
+        return $results;
     }
 }

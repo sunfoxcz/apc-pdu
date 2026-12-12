@@ -15,12 +15,12 @@ final class ApcCliParser
     public function parseDevicePower(string $output): float
     {
         // Power is returned in kW, convert to W
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*kW/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*kW\b/im', $output, $matches)) {
             return (float) $matches[1] * 1000;
         }
 
         // Also try W format
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*W/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*W\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -33,7 +33,7 @@ final class ApcCliParser
      */
     public function parseDeviceEnergy(string $output): float
     {
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*kWh/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*kWh\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -47,12 +47,12 @@ final class ApcCliParser
     public function parseApparentPower(string $output): float
     {
         // Apparent power is returned in kVA, convert to VA
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*kVA/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*kVA\b/im', $output, $matches)) {
             return (float) $matches[1] * 1000;
         }
 
         // Also try VA format
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*VA/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*VA\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -65,7 +65,7 @@ final class ApcCliParser
      */
     public function parsePowerFactor(string $output): float
     {
-        if (preg_match('/E000:\s*Success\s*\n([\d.]+)\s*\n/i', $output, $matches)) {
+        if (preg_match('/E000:\s*Success\s*\n\h*(\d+(?:\.\d+)?)\s*\n/i', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -79,7 +79,7 @@ final class ApcCliParser
     public function parseOutletName(string $output): string
     {
         // Format: " 1: outlet_name"
-        if (preg_match('/\d+:\s*(.+?)\s*\n.*E000:\s*Success/is', $output, $matches)) {
+        if (preg_match('/^\h*\d+:\h*([^\r\n]*)\R\s*E000:\h*Success/im', $output, $matches)) {
             return trim($matches[1]);
         }
 
@@ -93,7 +93,7 @@ final class ApcCliParser
     public function parseOutletCurrent(string $output): float
     {
         // Format: " 1: outlet_name: 0.5 A"
-        if (preg_match('/\d+:\s*[^:]+:\s*([\d.]+)\s*A/i', $output, $matches)) {
+        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*A\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -107,7 +107,7 @@ final class ApcCliParser
     public function parseOutletPower(string $output): float
     {
         // Format: " 1: outlet_name: 0 W"
-        if (preg_match('/\d+:\s*[^:]+:\s*([\d.]+)\s*W/i', $output, $matches)) {
+        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*W\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 
@@ -121,7 +121,7 @@ final class ApcCliParser
     public function parseOutletEnergy(string $output): float
     {
         // Format: " 1: outlet_name: 12.34 kWh"
-        if (preg_match('/\d+:\s*[^:]+:\s*([\d.]+)\s*kWh/i', $output, $matches)) {
+        if (preg_match('/^\h*\d+:[^\r\n]*:\h*(\d+(?:\.\d+)?)\h*kWh\b/im', $output, $matches)) {
             return (float) $matches[1];
         }
 

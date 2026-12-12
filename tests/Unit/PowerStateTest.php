@@ -19,7 +19,8 @@ class PowerStateTest extends TestCase
     {
         $cases = PowerState::cases();
 
-        $this->assertCount(2, $cases);
+        $this->assertCount(3, $cases);
+        $this->assertContains(PowerState::Unknown, $cases);
         $this->assertContains(PowerState::Off, $cases);
         $this->assertContains(PowerState::On, $cases);
     }

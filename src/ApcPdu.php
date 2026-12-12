@@ -45,27 +45,27 @@ final class ApcPdu
     {
         $metrics = $this->protocol->getDeviceMetricsBatch($pduIndex);
 
-        $loadStatusValue = (int) ($metrics[DeviceMetric::LoadStatus->value] ?? 1);
-        $loadStatus = LoadStatus::tryFrom($loadStatusValue) ?? LoadStatus::Normal;
+        $loadStatusValue = (int) ($metrics[DeviceMetric::LoadStatus->value] ?? LoadStatus::NotSupported->value);
+        $loadStatus = LoadStatus::tryFrom($loadStatusValue) ?? LoadStatus::NotSupported;
 
         return new DeviceStatus(
             moduleIndex: (int) ($metrics[DeviceMetric::ModuleIndex->value] ?? 0),
-            pduIndex: (int) ($metrics[DeviceMetric::PduIndex->value] ?? 0),
+            pduIndex: (int) ($metrics[DeviceMetric::PduIndex->value] ?? $pduIndex),
             name: (string) ($metrics[DeviceMetric::Name->value] ?? ''),
             loadStatus: $loadStatus,
-            powerW: (float) ($metrics[DeviceMetric::Power->value] ?? 0.0),
-            peakPowerW: (float) ($metrics[DeviceMetric::PeakPower->value] ?? 0.0),
+            powerW: (float) ($metrics[DeviceMetric::Power->value] ?? -1.0),
+            peakPowerW: (float) ($metrics[DeviceMetric::PeakPower->value] ?? -1.0),
             peakPowerTimestamp: (string) ($metrics[DeviceMetric::PeakPowerTimestamp->value] ?? ''),
             peakPowerStartTime: (string) ($metrics[DeviceMetric::PeakPowerStartTime->value] ?? ''),
-            energyKwh: (float) ($metrics[DeviceMetric::Energy->value] ?? 0.0),
+            energyKwh: (float) ($metrics[DeviceMetric::Energy->value] ?? -1.0),
             energyStartTime: (string) ($metrics[DeviceMetric::EnergyStartTime->value] ?? ''),
-            apparentPowerVa: (float) ($metrics[DeviceMetric::ApparentPower->value] ?? 0.0),
-            powerFactor: (float) ($metrics[DeviceMetric::PowerFactor->value] ?? 0.0),
+            apparentPowerVa: (float) ($metrics[DeviceMetric::ApparentPower->value] ?? -1.0),
+            powerFactor: (float) ($metrics[DeviceMetric::PowerFactor->value] ?? -1.0),
             outletCount: (int) ($metrics[DeviceMetric::OutletCount->value] ?? 0),
             phaseCount: (int) ($metrics[DeviceMetric::PhaseCount->value] ?? 0),
-            lowLoadThreshold: (int) ($metrics[DeviceMetric::LowLoadThreshold->value] ?? 0),
-            nearOverloadThreshold: (int) ($metrics[DeviceMetric::NearOverloadThreshold->value] ?? 0),
-            overloadRestriction: (int) ($metrics[DeviceMetric::OverloadRestriction->value] ?? 0),
+            lowLoadThreshold: (int) ($metrics[DeviceMetric::LowLoadThreshold->value] ?? -1),
+            nearOverloadThreshold: (int) ($metrics[DeviceMetric::NearOverloadThreshold->value] ?? -1),
+            overloadRestriction: (int) ($metrics[DeviceMetric::OverloadRestriction->value] ?? -1),
         );
     }
 
@@ -104,6 +104,7 @@ final class ApcPdu
      */
     public function getPduInfo(int $pduIndex = 1): PduInfo
     {
+        $device = $this->getDeviceStatus($pduIndex);
         $outletStatuses = [];
         foreach ($this->getAllOutlets($pduIndex) as $i => $outlet) {
             try {
@@ -115,7 +116,7 @@ final class ApcPdu
 
         return new PduInfo(
             pduIndex: $pduIndex,
-            device: $this->getDeviceStatus($pduIndex),
+            device: $device,
             outlets: $outletStatuses,
         );
     }

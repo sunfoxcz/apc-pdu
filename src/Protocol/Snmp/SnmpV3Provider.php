@@ -42,18 +42,7 @@ final class SnmpV3Provider implements WritableProtocolProviderInterface
             $this->privPassphrase,
         );
 
-        if ($metric->isString()) {
-            return $this->parser->parseString($raw);
-        }
-
-        $value = $this->parser->parseNumeric($raw);
-        $divisor = $this->oidMap->getDeviceDivisor($metric);
-
-        if ($metric->isInteger()) {
-            return (int) $value;
-        }
-
-        return $value / $divisor;
+        return $this->parser->parseMetric($metric, $raw, $this->oidMap);
     }
 
     /**
@@ -80,26 +69,7 @@ final class SnmpV3Provider implements WritableProtocolProviderInterface
             $this->privPassphrase,
         );
 
-        $results = [];
-        foreach ($metrics as $oid => $metric) {
-            $raw = $rawResults[$oid];
-
-            if ($metric->isString()) {
-                $results[$metric->value] = $this->parser->parseStringBatch($raw);
-                continue;
-            }
-
-            $value = $this->parser->parseNumericBatch($raw);
-            $divisor = $this->oidMap->getDeviceDivisor($metric);
-
-            if ($metric->isInteger()) {
-                $results[$metric->value] = (int) $value;
-            } else {
-                $results[$metric->value] = $value / $divisor;
-            }
-        }
-
-        return $results;
+        return $this->parser->parseBatch($metrics, $rawResults, $this->oidMap);
     }
 
     public function getOutletMetric(PduOutletMetric $metric, int $pduIndex, int $outletNumber): float|int|string
@@ -116,18 +86,7 @@ final class SnmpV3Provider implements WritableProtocolProviderInterface
             $this->privPassphrase,
         );
 
-        if ($metric->isString()) {
-            return $this->parser->parseString($raw);
-        }
-
-        $value = $this->parser->parseNumeric($raw);
-        $divisor = $this->oidMap->getOutletDivisor($metric);
-
-        if ($metric->isInteger()) {
-            return (int) $value;
-        }
-
-        return $value / $divisor;
+        return $this->parser->parseMetric($metric, $raw, $this->oidMap);
     }
 
     /**
@@ -156,26 +115,7 @@ final class SnmpV3Provider implements WritableProtocolProviderInterface
             $this->privPassphrase,
         );
 
-        $results = [];
-        foreach ($metrics as $oid => $metric) {
-            $raw = $rawResults[$oid];
-
-            if ($metric->isString()) {
-                $results[$metric->value] = $this->parser->parseStringBatch($raw);
-                continue;
-            }
-
-            $value = $this->parser->parseNumericBatch($raw);
-            $divisor = $this->oidMap->getOutletDivisor($metric);
-
-            if ($metric->isInteger()) {
-                $results[$metric->value] = (int) $value;
-            } else {
-                $results[$metric->value] = $value / $divisor;
-            }
-        }
-
-        return $results;
+        return $this->parser->parseBatch($metrics, $rawResults, $this->oidMap);
     }
 
     public function getHost(): string
@@ -369,25 +309,17 @@ final class SnmpV3Provider implements WritableProtocolProviderInterface
         /** @var SnmpWritableClientInterface $client */
         $client = $this->client;
 
-        try {
-            $client->setV3(
-                $oid,
-                'i',
-                '2',
-                $this->username,
-                $this->securityLevel,
-                $this->authProtocol,
-                $this->authPassphrase,
-                $this->privProtocol,
-                $this->privPassphrase,
-            );
-        } catch (\Sunfox\ApcPdu\PduException $e) {
-            // APC PDUs often drop the connection after processing reset commands
-            // but the operation succeeds. Ignore connection-related errors.
-            if (!str_contains($e->getMessage(), 'No message received from host')) {
-                throw $e;
-            }
-        }
+        $client->setV3(
+            $oid,
+            'i',
+            '2',
+            $this->username,
+            $this->securityLevel,
+            $this->authProtocol,
+            $this->authPassphrase,
+            $this->privProtocol,
+            $this->privPassphrase,
+        );
     }
 
     private function determineSecurityLevel(): string

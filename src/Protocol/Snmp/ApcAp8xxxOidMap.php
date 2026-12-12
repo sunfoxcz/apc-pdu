@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Sunfox\ApcPdu\Protocol\Snmp;
 
 use Sunfox\ApcPdu\DeviceMetric;
+use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\PduOutletMetric;
 
 final class ApcAp8xxxOidMap
 {
     private const OID_DEVICE_STATUS = '.1.3.6.1.4.1.318.1.1.26.4.3.1';
+    private const OID_DEVICE_PROPERTIES = '.1.3.6.1.4.1.318.1.1.26.4.2.1';
     private const OID_DEVICE_CONFIG = '.1.3.6.1.4.1.318.1.1.26.4.1.1';
     private const OID_OUTLET_METERED_STATUS = '.1.3.6.1.4.1.318.1.1.26.9.4.3.1';
     private const OID_OUTLET_METERED_CONFIG = '.1.3.6.1.4.1.318.1.1.26.9.4.1.1';
@@ -25,25 +27,24 @@ final class ApcAp8xxxOidMap
     private const DEVICE_CONFIG_OUTLETS_ENERGY_RESET = 12;
     private const DEVICE_CONFIG_OUTLETS_PEAK_POWER_RESET = 13;
 
-    private const DEVICE_OID_SUFFIX = [
-        'module_index' => 1,
-        'pdu_index' => 2,
-        'name' => 3,
-        'load_status' => 4,
-        'power' => 5,
-        'peak_power' => 6,
-        'peak_power_timestamp' => 7,
-        'peak_power_start_time' => 8,
-        'energy' => 9,
-        'energy_start_time' => 10,
-        'apparent_power' => 11,
-        'power_factor' => 12,
-        'outlet_count' => 13,
-        'phase_count' => 14,
-        'outlets_energy_start_time' => 15,
-        'low_load_threshold' => 16,
-        'near_overload_threshold' => 17,
-        'overload_restriction' => 18,
+    private const DEVICE_OID = [
+        'module_index' => self::OID_DEVICE_STATUS . '.1',
+        'pdu_index' => self::OID_DEVICE_STATUS . '.2',
+        'name' => self::OID_DEVICE_STATUS . '.3',
+        'load_status' => self::OID_DEVICE_STATUS . '.4',
+        'power' => self::OID_DEVICE_STATUS . '.5',
+        'peak_power' => self::OID_DEVICE_STATUS . '.6',
+        'peak_power_timestamp' => self::OID_DEVICE_STATUS . '.7',
+        'peak_power_start_time' => self::OID_DEVICE_STATUS . '.8',
+        'energy' => self::OID_DEVICE_STATUS . '.9',
+        'energy_start_time' => self::OID_DEVICE_STATUS . '.10',
+        'apparent_power' => self::OID_DEVICE_STATUS . '.16',
+        'power_factor' => self::OID_DEVICE_STATUS . '.17',
+        'outlet_count' => self::OID_DEVICE_PROPERTIES . '.4',
+        'phase_count' => self::OID_DEVICE_PROPERTIES . '.7',
+        'low_load_threshold' => self::OID_DEVICE_CONFIG . '.7',
+        'near_overload_threshold' => self::OID_DEVICE_CONFIG . '.8',
+        'overload_restriction' => self::OID_DEVICE_CONFIG . '.9', // Legacy name for the overload power threshold
     ];
 
     private const DEVICE_DIVISOR = [
@@ -61,7 +62,6 @@ final class ApcAp8xxxOidMap
         'power_factor' => 100.0,  // hundredths -> ratio
         'outlet_count' => 1.0,
         'phase_count' => 1.0,
-        'outlets_energy_start_time' => 1.0,
         'low_load_threshold' => 1.0,
         'near_overload_threshold' => 1.0,
         'overload_restriction' => 1.0,
@@ -102,28 +102,31 @@ final class ApcAp8xxxOidMap
 
     public function deviceOid(DeviceMetric $metric, int $pduIndex): string
     {
-        $suffix = self::DEVICE_OID_SUFFIX[$metric->value];
-
-        return self::OID_DEVICE_STATUS . ".{$suffix}.{$pduIndex}";
+        self::validatePduIndex($pduIndex);
+        return self::DEVICE_OID[$metric->value] . ".{$pduIndex}";
     }
 
     public function devicePeakPowerResetOid(int $pduIndex): string
     {
+        self::validatePduIndex($pduIndex);
         return self::OID_DEVICE_CONFIG . '.' . self::DEVICE_CONFIG_PEAK_POWER_RESET . ".{$pduIndex}";
     }
 
     public function deviceEnergyResetOid(int $pduIndex): string
     {
+        self::validatePduIndex($pduIndex);
         return self::OID_DEVICE_CONFIG . '.' . self::DEVICE_CONFIG_ENERGY_RESET . ".{$pduIndex}";
     }
 
     public function outletsEnergyResetOid(int $pduIndex): string
     {
+        self::validatePduIndex($pduIndex);
         return self::OID_DEVICE_CONFIG . '.' . self::DEVICE_CONFIG_OUTLETS_ENERGY_RESET . ".{$pduIndex}";
     }
 
     public function outletsPeakPowerResetOid(int $pduIndex): string
     {
+        self::validatePduIndex($pduIndex);
         return self::OID_DEVICE_CONFIG . '.' . self::DEVICE_CONFIG_OUTLETS_PEAK_POWER_RESET . ".{$pduIndex}";
     }
 
@@ -136,8 +139,7 @@ final class ApcAp8xxxOidMap
     {
         // EnergyStartTime for outlets comes from device status table
         if ($metric->value() === 'energy_start_time') {
-            $suffix = self::DEVICE_OID_SUFFIX['outlets_energy_start_time'];
-            return self::OID_DEVICE_STATUS . ".{$suffix}.{$pduIndex}";
+            return self::OID_DEVICE_STATUS . ".15.{$pduIndex}";
         }
 
         $suffix = self::OUTLET_OID_SUFFIX[$metric->value()];
@@ -177,7 +179,19 @@ final class ApcAp8xxxOidMap
 
     public function outletToSnmpIndex(int $pduIndex, int $outletNumber, int $outletsPerPdu): int
     {
+        self::validatePduIndex($pduIndex);
+        if ($outletNumber < 1 || $outletNumber > $outletsPerPdu) {
+            throw new PduException("Outlet number must be between 1 and {$outletsPerPdu}");
+        }
+
         return (($pduIndex - 1) * $outletsPerPdu) + $outletNumber;
+    }
+
+    private static function validatePduIndex(int $pduIndex): void
+    {
+        if ($pduIndex < 1 || $pduIndex > 4) {
+            throw new PduException('PDU index must be between 1 and 4');
+        }
     }
 
     public function getDeviceDivisor(DeviceMetric $metric): float

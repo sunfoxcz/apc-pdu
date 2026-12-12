@@ -9,8 +9,9 @@ namespace Sunfox\ApcPdu;
  */
 enum LoadStatus: int
 {
-    case Normal = 1;
-    case LowLoad = 2;
+    case Normal = 2;
+    case LowLoad = 1;
     case NearOverload = 3;
     case Overload = 4;
+    case NotSupported = 5;
 }

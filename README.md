@@ -85,7 +85,7 @@ $pdu = ApcPduFactory::ssh($host, $sshUser, $sshPass);
 
 ### Performance Comparison
 
-Benchmark results (SNMPv3, AP8653 PDU):
+Historical results for SNMPv3 on an AP8653. The outlet benchmarks have since changed to read the current API.
 
 | Operation | Native | Binary | FreeDSx | SSH |
 |-----------|--------|--------|---------|-----|
@@ -98,7 +98,9 @@ Benchmark results (SNMPv3, AP8653 PDU):
 
 *SSH uses an interactive shell which adds latency. It supports only a limited
 set of metrics (Power, Energy, ApparentPower, PowerFactor, Current, Name) and
-cannot retrieve full device/outlet status.
+cannot retrieve full device/outlet status. Partial status objects use `-1` for
+missing power, peak power, apparent power, power factor, energy, current and
+power thresholds. A measured zero is preserved.
 
 **Recommendations:**
 - **Native**: Good for simple single-metric queries, requires `ext-snmp`
@@ -117,7 +119,7 @@ $power = $pdu->getDevice(DeviceMetric::Power);           // Returns watts
 $peak = $pdu->getDevice(DeviceMetric::PeakPower);        // Returns watts
 $energy = $pdu->getDevice(DeviceMetric::Energy);         // Returns kWh
 $name = $pdu->getDevice(DeviceMetric::Name);             // Returns string
-$loadStatus = $pdu->getDevice(DeviceMetric::LoadStatus); // Returns int (1=Normal, 2=LowLoad, 3=NearOverload, 4=Overload)
+$loadStatus = $pdu->getDevice(DeviceMetric::LoadStatus); // Returns int (1=LowLoad, 2=Normal, 3=NearOverload, 4=Overload, 5=NotSupported)
 $apparentPower = $pdu->getDevice(DeviceMetric::ApparentPower);  // Returns VA
 $powerFactor = $pdu->getDevice(DeviceMetric::PowerFactor);      // Returns ratio (0.0-1.0)
 
@@ -127,7 +129,7 @@ echo $device->powerW;           // Current power in watts
 echo $device->peakPowerW;       // Peak power in watts
 echo $device->energyKwh;        // Total energy in kWh
 echo $device->name;             // Device name
-echo $device->loadStatus->name; // LoadStatus enum (Normal, LowLoad, NearOverload, Overload)
+echo $device->loadStatus->name; // LoadStatus enum (LowLoad, Normal, NearOverload, Overload, NotSupported)
 echo $device->apparentPowerVa;  // Apparent power in VA
 echo $device->powerFactor;      // Power factor (0.0-1.0)
 echo $device->outletCount;      // Number of outlets
@@ -137,18 +139,19 @@ echo $device->phaseCount;       // Number of phases
 ### Outlet-Level Metrics
 
 ```php
-// Get individual outlet metrics
-$name = $pdu->getOutlet(1, 5, OutletMetric::Name);
-$power = $pdu->getOutlet(1, 5, OutletMetric::Power);
-$current = $pdu->getOutlet(1, 5, OutletMetric::Current);
-$energy = $pdu->getOutlet(1, 5, OutletMetric::Energy);
-$state = $pdu->getOutlet(1, 5, OutletMetric::State);  // 1=Off, 2=On
+// Arguments are outlet number first, then PDU index
+$socket = $pdu->getOutlet(5, 1);
+$name = $socket->getName();
+$power = $socket->getPower();
+$current = $socket->getCurrent();
+$energy = $socket->getEnergy();
+$state = $socket->getState(); // PowerState enum
 
 // Get all metrics for one outlet as DTO
-$outlet = $pdu->getOutletStatus(1, 5);
+$outlet = $socket->getStatus();
 echo $outlet->name;          // Outlet name
 echo $outlet->index;         // Outlet index
-echo $outlet->state->name;   // PowerState enum (Off, On)
+echo $outlet->state->name;   // PowerState enum (Off, On, Unknown)
 echo $outlet->currentA;      // Current in amps
 echo $outlet->powerW;        // Power in watts
 echo $outlet->peakPowerW;    // Peak power in watts
@@ -165,7 +168,7 @@ $outlets = $pdu->getAllOutlets(1);
 use Sunfox\ApcPdu\OutletCommand;
 
 // Get an outlet object for control operations
-$outlet = $pdu->getOutlet(1, 5);  // PDU 1, Outlet 5
+$outlet = $pdu->getOutlet(5, 1);  // PDU 1, Outlet 5
 
 // Power control
 $outlet->setState(OutletCommand::On);      // Turn on
@@ -212,7 +215,7 @@ $status = $pdu->getFullStatus();
 ### Network Port Sharing (NPS)
 
 When multiple PDUs are daisy-chained (up to 4 PDUs supported), specify the PDU index
-as the second parameter:
+as the second parameter of `getDevice()` and `getOutlet()`:
 
 ```php
 use Sunfox\ApcPdu\DeviceMetric;
@@ -246,10 +249,10 @@ if ($pdu->testConnection()) {
 
 | Metric | Unit | Description |
 |--------|------|-------------|
-| ModuleIndex | - | Module index |
-| PduIndex | - | PDU index |
+| ModuleIndex | - | SNMP table row index |
+| PduIndex | - | User-defined numeric PDU ID from the Module column |
 | Name | string | Device name |
-| LoadStatus | LoadStatus | Load status (Normal, LowLoad, NearOverload, Overload) |
+| LoadStatus | LoadStatus | Load status (LowLoad, Normal, NearOverload, Overload, NotSupported) |
 | Power | W | Current power consumption |
 | PeakPower | W | Peak power since last reset |
 | PeakPowerTimestamp | datetime | When peak power occurred |
@@ -260,19 +263,24 @@ if ($pdu->testConnection()) {
 | PowerFactor | ratio | Power factor (0.0-1.0) |
 | OutletCount | - | Number of outlets |
 | PhaseCount | - | Number of phases |
-| LowLoadThreshold | % | Low load warning threshold |
-| NearOverloadThreshold | % | Near overload warning threshold |
-| OverloadRestriction | - | Overload restriction setting |
+| LowLoadThreshold | 0.1 kW | Low power draw alarm threshold |
+| NearOverloadThreshold | 0.1 kW | Near-overload power threshold |
+| OverloadRestriction | 0.1 kW | Overload power threshold (legacy API name) |
+
+Unsupported device readings return `-1` for power, peak power, apparent power, power factor and energy.
+SNMP returns these three device thresholds as integers in tenths of a kilowatt.
+For example, `29` means 2.9 kW. A value of `-1` indicates an unsupported threshold.
+See the [AP8XXX OID reference](docs/APC_PDU_AP8XXX_OID_Reference.md) for the underlying SNMP objects.
 
 ### Outlet Metrics (OutletMetric)
 
 | Metric | Unit | Description |
 |--------|------|-------------|
-| ModuleIndex | - | Module index |
-| PduIndex | - | PDU index |
+| ModuleIndex | - | SNMP table row index |
+| PduIndex | - | User-defined numeric PDU ID from the Module column |
 | Name | string | Outlet name/label |
 | Index | int | Outlet index |
-| State | PowerState | Power state (Off, On) |
+| State | PowerState | Power state (Off, On, Unknown) |
 | Current | A | Current draw |
 | Power | W | Power consumption |
 | PeakPower | W | Peak power |
@@ -295,14 +303,16 @@ use Sunfox\ApcPdu\PowerState;
 use Sunfox\ApcPdu\OutletCommand;
 
 // LoadStatus values
-LoadStatus::Normal;       // 1
-LoadStatus::LowLoad;      // 2
+LoadStatus::LowLoad;      // 1
+LoadStatus::Normal;       // 2
 LoadStatus::NearOverload; // 3
 LoadStatus::Overload;     // 4
+LoadStatus::NotSupported; // 5
 
 // PowerState values
 PowerState::Off; // 1
 PowerState::On;  // 2
+PowerState::Unknown; // -1 when the switch state is unavailable
 
 // OutletCommand values (for write operations)
 OutletCommand::On;     // 1
@@ -328,7 +338,7 @@ cp .env.example .env
 # Run unit tests (default)
 docker compose run --rm php
 
-# Run integration tests (requires real PDU)
+# Run integration tests (requires real PDU, review write operations first)
 docker compose run --rm integration
 
 # Run PHPStan analysis

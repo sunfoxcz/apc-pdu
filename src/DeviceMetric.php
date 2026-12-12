@@ -38,15 +38,15 @@ enum DeviceMetric: string
             self::PeakPowerStartTime,
             self::EnergyStartTime,
             self::OutletCount,
-            self::PhaseCount,
-            self::OverloadRestriction => '',
+            self::PhaseCount => '',
             self::Power,
             self::PeakPower => 'W',
             self::Energy => 'kWh',
             self::ApparentPower => 'VA',
             self::PowerFactor => '',
             self::LowLoadThreshold,
-            self::NearOverloadThreshold => '%',
+            self::NearOverloadThreshold,
+            self::OverloadRestriction => '0.1 kW',
         };
     }
 

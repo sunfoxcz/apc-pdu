@@ -65,71 +65,27 @@ class LenientUserSecurityModelModuleTest extends TestCase
         ]);
     }
 
-    public function testHandleIncomingMessageDoesNotThrowWhenHeaderLacksAuthFlag(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false, 'Authentication'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 'Privacy'])]
+    public function testDataResponsesRequireRequestedProtection(bool $authenticated, string $reason): void
     {
         if (!$this->freeDsxAvailable) {
             $this->markTestSkipped('FreeDSx library not installed.');
         }
 
-        $module = new LenientUserSecurityModelModule();
-
-        // Create a header that has NO authentication flag set
         $header = $this->createMock(MessageHeader::class);
-        $header->method('hasAuthentication')->willReturn(false);
+        $header->method('hasAuthentication')->willReturn($authenticated);
         $header->method('hasPrivacy')->willReturn(false);
-
-        $securityParams = $this->createMock(UsmSecurityParameters::class);
-
-        // Use a non-response message to avoid validation logic
-        $message = $this->createMock(AbstractMessageV3::class);
-        $message->method('getSecurityParameters')->willReturn($securityParams);
+        $message = $this->createMock(MessageResponseV3::class);
+        $message->method('getSecurityParameters')->willReturn($this->createMock(UsmSecurityParameters::class));
         $message->method('getMessageHeader')->willReturn($header);
 
-        // The key difference from the parent class: this should NOT throw
-        // "Authentication was requested, but the received header has none specified."
-        $result = $module->handleIncomingMessage($message, [
-            'use_auth' => true,
-            'use_priv' => false,
-            'auth_mech' => 'sha1',
-            'auth_pwd' => 'password',
-        ]);
-
-        // If we get here without exception, the lenient behavior is working
-        $this->assertSame($message, $result);
-    }
-
-    public function testHandleIncomingMessageDoesNotThrowWhenHeaderLacksPrivFlag(): void
-    {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
-        $module = new LenientUserSecurityModelModule();
-
-        // Create a header that has NO privacy flag set
-        $header = $this->createMock(MessageHeader::class);
-        $header->method('hasAuthentication')->willReturn(false);
-        $header->method('hasPrivacy')->willReturn(false);
-
-        $securityParams = $this->createMock(UsmSecurityParameters::class);
-
-        // Use a non-response message to avoid validation logic
-        $message = $this->createMock(AbstractMessageV3::class);
-        $message->method('getSecurityParameters')->willReturn($securityParams);
-        $message->method('getMessageHeader')->willReturn($header);
-
-        // This should NOT throw "Privacy was requested, but the received header has none specified."
-        $result = $module->handleIncomingMessage($message, [
+        $this->expectException(SecurityModelException::class);
+        $this->expectExceptionMessage($reason . ' was requested');
+        (new LenientUserSecurityModelModule())->handleIncomingMessage($message, [
             'use_auth' => true,
             'use_priv' => true,
-            'auth_mech' => 'sha1',
-            'auth_pwd' => 'password',
-            'priv_mech' => 'aes128',
-            'priv_pwd' => 'password',
         ]);
-
-        // If we get here without exception, the lenient behavior is working
-        $this->assertSame($message, $result);
     }
 
     public function testHandleIncomingMessagePassesThroughWhenNoAuthRequired(): void

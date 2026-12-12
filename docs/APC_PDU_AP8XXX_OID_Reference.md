@@ -22,9 +22,9 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.1.1.{metric}.{pdu_index}`
 | .4 | rPDU2DeviceConfigLocation | STRING | RW | User-defined location text |
 | .5 | rPDU2DeviceConfigDisplayOrientation | INTEGER | RW | Seven-segment display orientation |
 | .6 | rPDU2DeviceConfigColdstartDelay | INTEGER | RW | Delay between power provision and PDU operation |
-| .7 | rPDU2DeviceConfigLowLoadPowerThreshold | INTEGER | RW | Low power draw alarm threshold |
-| .8 | rPDU2DeviceConfigNearOverloadPowerThreshold | INTEGER | RW | Near-overload power threshold |
-| .9 | rPDU2DeviceConfigOverloadPowerThreshold | INTEGER | RW | Overload power threshold |
+| .7 | rPDU2DeviceConfigLowLoadPowerThreshold | INTEGER (0.1 kW) | RW | Low power draw alarm threshold |
+| .8 | rPDU2DeviceConfigNearOverloadPowerThreshold | INTEGER (0.1 kW) | RW | Near-overload power threshold |
+| .9 | rPDU2DeviceConfigOverloadPowerThreshold | INTEGER (0.1 kW) | RW | Overload power threshold |
 | .10 | rPDU2DeviceConfigDevicePeakPowerReset | INTEGER | RW | Reset device peak power (set to 2) |
 | .11 | rPDU2DeviceConfigDeviceEnergyReset | INTEGER | RW | Reset device energy meter (set to 2) |
 | .12 | rPDU2DeviceConfigOutletsEnergyReset | INTEGER | RW | Reset all outlet energy meters (set to 2) |
@@ -38,6 +38,15 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.1.1.{metric}.{pdu_index}`
 | 2 | reset (set this value to trigger reset) |
 | 3 | notSupported (model doesn't support this feature) |
 
+## Device Properties OIDs
+
+Base: `.1.3.6.1.4.1.318.1.1.26.4.2.1.{metric}.{pdu_index}`
+
+| Suffix | Name | Type | Access | Description |
+|--------|------|------|--------|-------------|
+| .4 | rPDU2DevicePropertiesNumOutlets | INTEGER | RO | Total number of outlets |
+| .7 | rPDU2DevicePropertiesNumPhases | INTEGER | RO | Number of phases |
+
 ## Device Status OIDs
 
 Base: `.1.3.6.1.4.1.318.1.1.26.4.3.1.{metric}.{pdu_index}`
@@ -47,7 +56,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.3.1.{metric}.{pdu_index}`
 | .1 | rPDU2DeviceStatusIndex | - | - | Index to status table entry |
 | .2 | rPDU2DeviceStatusModule | - | - | PDU numeric ID (module index) |
 | .3 | rPDU2DeviceStatusName | STRING | - | PDU name |
-| .4 | rPDU2DeviceStatusLoadState | INTEGER | - | Load status (1=low, 2=normal, 3=nearOverload, 4=overload) |
+| .4 | rPDU2DeviceStatusLoadState | INTEGER | - | Load status (1=low, 2=normal, 3=nearOverload, 4=overload, 5=not supported) |
 | .5 | rPDU2DeviceStatusPower | hundredths kW | ×10 → W | Current power consumption |
 | .6 | rPDU2DeviceStatusPeakPower | hundredths kW | ×10 → W | Peak power consumption |
 | .7 | rPDU2DeviceStatusPeakPowerTimestamp | STRING | - | When peak power occurred |
@@ -73,18 +82,17 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.4.3.1.{metric}.{snmp_index}`
 | .2 | rPDU2OutletMeteredStatusModule | INTEGER | - | PDU module index |
 | .3 | rPDU2OutletMeteredStatusName | STRING | - | Outlet name |
 | .4 | rPDU2OutletMeteredStatusNumber | INTEGER | - | Outlet number on PDU |
-| .5 | rPDU2OutletMeteredStatusState | INTEGER | - | **Always returns 2 (on) - use Switched Status for actual state** |
+| .5 | rPDU2OutletMeteredStatusState | INTEGER | - | Load status (1=low, 2=normal, 3=nearOverload, 4=overload) |
 | .6 | rPDU2OutletMeteredStatusCurrent | tenths A | ÷10 → A | Current draw |
 | .7 | rPDU2OutletMeteredStatusPower | W | direct | Power consumption |
 | .8 | rPDU2OutletMeteredStatusPeakPower | W | direct | Peak power |
 | .9 | rPDU2OutletMeteredStatusPeakPowerTimestamp | STRING | - | When peak power occurred |
 | .10 | rPDU2OutletMeteredStatusPeakPowerStartTime | STRING | - | Peak power observation start |
 | .11 | rPDU2OutletMeteredStatusEnergy | tenths kWh | ÷10 → kWh | Energy consumption |
-| .12 | rPDU2OutletMeteredStatusOutletType | STRING | - | Outlet type (e.g., "IEC C13") |
+| .12 | rPDU2OutletMeteredStatusReceptacleType | STRING | - | Outlet type (e.g., "IEC C13") |
 | .13 | rPDU2OutletMeteredStatusExternalLink | STRING | - | External URL link |
 
-> **Note:** The `rPDU2OutletMeteredStatusState` (suffix .5) always returns 2 (on) regardless of actual
-> outlet switch state. To get the actual on/off state, use the Switched Status table below.
+> For on/off status use the switched outlet status table. Metered status describes load.
 
 ## Outlet Status OIDs (Switched)
 
@@ -110,9 +118,12 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.4.1.1.{metric}.{snmp_index}`
 | .2 | rPDU2OutletMeteredConfigModule | INTEGER | RO | PDU module index |
 | .3 | rPDU2OutletMeteredConfigName | STRING | RW | Outlet name (writable) |
 | .4 | rPDU2OutletMeteredConfigNumber | INTEGER | RO | Outlet number |
-| .5 | rPDU2OutletMeteredConfigLowLoadCurrentThreshold | INTEGER | RW | Low load threshold |
-| .6 | rPDU2OutletMeteredConfigNearOverloadCurrentThreshold | INTEGER | RW | Near overload threshold |
-| .7 | rPDU2OutletMeteredConfigOverloadCurrentThreshold | INTEGER | RW | Overload threshold |
+| .5 | rPDU2OutletMeteredConfigLowLoadCurrentThreshold | INTEGER (W) | RW | Low load threshold |
+| .6 | rPDU2OutletMeteredConfigNearOverloadCurrentThreshold | INTEGER (W) | RW | Near overload threshold |
+| .7 | rPDU2OutletMeteredConfigOverloadCurrentThreshold | INTEGER (W) | RW | Overload threshold |
+| .8 | rPDU2OutletMeteredConfigExternalLink | STRING | RW | External URL link |
+
+PowerNet MIB 4.5.8 explicitly specifies watts for metered outlet thresholds in columns 5–7 despite their names.
 
 ## Outlet Switched Control OIDs
 
@@ -120,7 +131,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.2.4.1.{metric}.{snmp_index}`
 
 | Suffix | Name | Type | Access | Description |
 |--------|------|------|--------|-------------|
-| .5 | rPDU2OutletSwitchedControlCommand | INTEGER | RW | Control outlet (1=off, 2=on, 3=reboot) |
+| .5 | rPDU2OutletSwitchedControlCommand | INTEGER | RW | Control outlet (1=on, 2=off, 3=reboot) |
 
 ## Network Port Sharing (NPS)
 
@@ -148,6 +159,7 @@ When PDUs are daisy-chained via Network Port Sharing:
 | 2 | normal | Normal operation |
 | 3 | nearOverload | Approaching overload |
 | 4 | overload | Over load threshold |
+| 5 | notsupported | Device load status unavailable |
 
 ## Power State Values
 
@@ -160,13 +172,14 @@ When PDUs are daisy-chained via Network Port Sharing:
 
 | Value | Name | Description |
 |-------|------|-------------|
-| 1 | immediateOff | Turn off immediately |
-| 2 | immediateOn | Turn on immediately |
+| 1 | immediateOn | Turn on immediately |
+| 2 | immediateOff | Turn off immediately |
 | 3 | immediateReboot | Reboot (off then on) |
-| 4 | delayedOff | Turn off after delay |
+| 4 | outletUnknown | Read only, outlet state unknown |
 | 5 | delayedOn | Turn on after delay |
-| 6 | delayedReboot | Reboot after delay |
-| 7 | cancelPendingCommand | Cancel pending command |
+| 6 | delayedOff | Turn off after delay |
+| 7 | delayedReboot | Reboot after delay |
+| 8 | cancelPendingCommand | Cancel pending command |
 
 ## References
 

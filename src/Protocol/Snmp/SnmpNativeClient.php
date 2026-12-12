@@ -28,6 +28,10 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
 
     public function getV1(string $oid, string $community): string
     {
+        if (!function_exists('snmpget')) {
+            throw new PduException('Native SNMP requires the PHP snmp extension');
+        }
+
         $result = @snmpget($this->host, $community, $oid, $this->timeout, $this->retries);
 
         if ($result === false) {
@@ -64,6 +68,10 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
         string $privProtocol,
         string $privPassphrase,
     ): string {
+        if (!function_exists('snmp3_get')) {
+            throw new PduException('Native SNMP requires the PHP snmp extension');
+        }
+
         $result = @snmp3_get(
             $this->host,
             $username,
@@ -124,6 +132,10 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
 
     public function setV1(string $oid, string $type, string $value, string $community): void
     {
+        if (!function_exists('snmpset')) {
+            throw new PduException('Native SNMP requires the PHP snmp extension');
+        }
+
         $result = @snmpset($this->host, $community, $oid, $type, $value, $this->timeout, $this->retries);
 
         if ($result === false) {
@@ -143,6 +155,10 @@ final class SnmpNativeClient implements SnmpWritableClientInterface
         string $privProtocol,
         string $privPassphrase,
     ): void {
+        if (!function_exists('snmp3_set')) {
+            throw new PduException('Native SNMP requires the PHP snmp extension');
+        }
+
         $result = @snmp3_set(
             $this->host,
             $username,

@@ -164,4 +164,17 @@ class ApcCliParserTest extends TestCase
 
         $this->parser->parseOutletEnergy('Invalid output');
     }
+
+    public function testHandlesIndentedReadingsAndOutletNamesWithColons(): void
+    {
+        $this->assertSame(640.0, $this->parser->parseDevicePower("E000: Success\r\n 0.64 kW\r\n"));
+        $this->assertSame(12.0, $this->parser->parseOutletPower(" 1: Rack: Server: 12 W\r\nE000: Success"));
+        $this->assertSame('', $this->parser->parseOutletName(" 1: \r\nE000: Success\r\n"));
+    }
+
+    public function testPowerRejectsEnergyUnit(): void
+    {
+        $this->expectException(PduException::class);
+        $this->parser->parseDevicePower("E000: Success\n1.2 kWh\n");
+    }
 }

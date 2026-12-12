@@ -109,4 +109,10 @@ class SnmpResponseParserTest extends TestCase
     {
         $this->assertSame('', $this->parser->parseStringBatch('""'));
     }
+
+    public function testParseNumericRejectsEmbeddedNumbers(): void
+    {
+        $this->expectException(PduException::class);
+        $this->parser->parseNumeric('Error: 42 unavailable');
+    }
 }

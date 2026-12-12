@@ -67,4 +67,38 @@ class SnmpBinaryClientTest extends TestCase
         $this->assertStringContainsString('not found', $exception->getMessage());
         $this->assertStringContainsString('apt-get install snmp', $exception->getMessage());
     }
+
+    public function testAuthenticationOptionsAndCommandFailuresWithFakeBinary(): void
+    {
+        if (!function_exists('exec') || PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Requires a POSIX shell and exec().');
+        }
+
+        $dir = sys_get_temp_dir() . '/apc-snmp-' . bin2hex(random_bytes(8));
+        mkdir($dir, 0700);
+        $path = getenv('PATH');
+        try {
+            file_put_contents($dir . '/snmpget', <<<'SH'
+#!/bin/sh
+case "$*" in
+    *-X*) exit 2 ;;
+    *-A*) echo authenticated ;;
+    *error*) echo denied >&2; exit 1 ;;
+    *) echo plain ;;
+esac
+SH
+            );
+            chmod($dir . '/snmpget', 0700);
+            putenv('PATH=' . $dir);
+            $client = new SnmpBinaryClient('unused');
+            $this->assertSame('plain', $client->getV3('.1', 'user', 'noAuthNoPriv', 'SHA', '', 'AES', ''));
+            $this->assertSame('authenticated', $client->getV3('.1', 'user', 'authNoPriv', 'SHA', 'pass', 'AES', ''));
+            $this->expectException(\Sunfox\ApcPdu\PduException::class);
+            $client->getV1('.1', 'error');
+        } finally {
+            putenv($path === false ? 'PATH' : 'PATH=' . $path);
+            unlink($dir . '/snmpget');
+            rmdir($dir);
+        }
+    }
 }

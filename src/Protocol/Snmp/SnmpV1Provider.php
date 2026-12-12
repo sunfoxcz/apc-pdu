@@ -28,18 +28,7 @@ final class SnmpV1Provider implements WritableProtocolProviderInterface
         $oid = $this->oidMap->deviceOid($metric, $pduIndex);
         $raw = $this->client->getV1($oid, $this->community);
 
-        if ($metric->isString()) {
-            return $this->parser->parseString($raw);
-        }
-
-        $value = $this->parser->parseNumeric($raw);
-        $divisor = $this->oidMap->getDeviceDivisor($metric);
-
-        if ($metric->isInteger()) {
-            return (int) $value;
-        }
-
-        return $value / $divisor;
+        return $this->parser->parseMetric($metric, $raw, $this->oidMap);
     }
 
     /**
@@ -58,26 +47,7 @@ final class SnmpV1Provider implements WritableProtocolProviderInterface
 
         $rawResults = $this->client->getV1Batch($oids, $this->community);
 
-        $results = [];
-        foreach ($metrics as $oid => $metric) {
-            $raw = $rawResults[$oid];
-
-            if ($metric->isString()) {
-                $results[$metric->value] = $this->parser->parseStringBatch($raw);
-                continue;
-            }
-
-            $value = $this->parser->parseNumericBatch($raw);
-            $divisor = $this->oidMap->getDeviceDivisor($metric);
-
-            if ($metric->isInteger()) {
-                $results[$metric->value] = (int) $value;
-            } else {
-                $results[$metric->value] = $value / $divisor;
-            }
-        }
-
-        return $results;
+        return $this->parser->parseBatch($metrics, $rawResults, $this->oidMap);
     }
 
     public function getOutletMetric(PduOutletMetric $metric, int $pduIndex, int $outletNumber): float|int|string
@@ -86,18 +56,7 @@ final class SnmpV1Provider implements WritableProtocolProviderInterface
         $oid = $this->oidMap->outletOid($metric, $snmpIndex, $pduIndex);
         $raw = $this->client->getV1($oid, $this->community);
 
-        if ($metric->isString()) {
-            return $this->parser->parseString($raw);
-        }
-
-        $value = $this->parser->parseNumeric($raw);
-        $divisor = $this->oidMap->getOutletDivisor($metric);
-
-        if ($metric->isInteger()) {
-            return (int) $value;
-        }
-
-        return $value / $divisor;
+        return $this->parser->parseMetric($metric, $raw, $this->oidMap);
     }
 
     /**
@@ -118,26 +77,7 @@ final class SnmpV1Provider implements WritableProtocolProviderInterface
 
         $rawResults = $this->client->getV1Batch($oids, $this->community);
 
-        $results = [];
-        foreach ($metrics as $oid => $metric) {
-            $raw = $rawResults[$oid];
-
-            if ($metric->isString()) {
-                $results[$metric->value] = $this->parser->parseStringBatch($raw);
-                continue;
-            }
-
-            $value = $this->parser->parseNumericBatch($raw);
-            $divisor = $this->oidMap->getOutletDivisor($metric);
-
-            if ($metric->isInteger()) {
-                $results[$metric->value] = (int) $value;
-            } else {
-                $results[$metric->value] = $value / $divisor;
-            }
-        }
-
-        return $results;
+        return $this->parser->parseBatch($metrics, $rawResults, $this->oidMap);
     }
 
     public function getHost(): string
@@ -271,14 +211,6 @@ final class SnmpV1Provider implements WritableProtocolProviderInterface
         /** @var SnmpWritableClientInterface $client */
         $client = $this->client;
 
-        try {
-            $client->setV1($oid, 'i', '2', $this->community);
-        } catch (\Sunfox\ApcPdu\PduException $e) {
-            // APC PDUs often drop the connection after processing reset commands
-            // but the operation succeeds. Ignore connection-related errors.
-            if (!str_contains($e->getMessage(), 'No message received from host')) {
-                throw $e;
-            }
-        }
+        $client->setV1($oid, 'i', '2', $this->community);
     }
 }

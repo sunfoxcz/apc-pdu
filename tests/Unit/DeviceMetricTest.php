@@ -25,9 +25,9 @@ class DeviceMetricTest extends TestCase
         $this->assertSame('', DeviceMetric::PowerFactor->unit());
         $this->assertSame('', DeviceMetric::OutletCount->unit());
         $this->assertSame('', DeviceMetric::PhaseCount->unit());
-        $this->assertSame('%', DeviceMetric::LowLoadThreshold->unit());
-        $this->assertSame('%', DeviceMetric::NearOverloadThreshold->unit());
-        $this->assertSame('', DeviceMetric::OverloadRestriction->unit());
+        $this->assertSame('0.1 kW', DeviceMetric::LowLoadThreshold->unit());
+        $this->assertSame('0.1 kW', DeviceMetric::NearOverloadThreshold->unit());
+        $this->assertSame('0.1 kW', DeviceMetric::OverloadRestriction->unit());
     }
 
     public function testEnumValues(): void

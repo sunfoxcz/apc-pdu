@@ -95,7 +95,7 @@ class ApcPduTest extends TestCase
                 'module_index' => 1,
                 'pdu_index' => 1,
                 'name' => 'PDU-1',
-                'load_status' => 1,
+                'load_status' => 2,
                 'power' => 1000.0,
                 'peak_power' => 1500.0,
                 'peak_power_timestamp' => '2024-01-15 10:30:00',
@@ -158,6 +158,31 @@ class ApcPduTest extends TestCase
         $this->assertSame(2, $outlet->getPduIndex());
     }
 
+    public function testPartialBatchDistinguishesUnavailableMeasurementsFromZero(): void
+    {
+        $provider = $this->createMock(ProtocolProviderInterface::class);
+        $provider->method('getDeviceMetricsBatch')->willReturn(['power' => 0.0]);
+        $provider->method('getOutletMetricsBatch')->willReturn(['name' => 'Server', 'current' => 0.0]);
+        $pdu = new ApcPdu($provider);
+
+        $device = $pdu->getDeviceStatus(2);
+        $this->assertSame(2, $device->pduIndex);
+        $this->assertSame(LoadStatus::NotSupported, $device->loadStatus);
+        $this->assertSame(0.0, $device->powerW);
+        $this->assertSame(-1.0, $device->energyKwh);
+        $this->assertSame(-1.0, $device->apparentPowerVa);
+        $this->assertSame(-1, $device->lowLoadThreshold);
+
+        $outlet = $pdu->getOutlet(5, 2)->getStatus();
+        $this->assertSame('Server', $outlet->name);
+        $this->assertSame(5, $outlet->index);
+        $this->assertSame(2, $outlet->pduIndex);
+        $this->assertSame(PowerState::Unknown, $outlet->state);
+        $this->assertSame(0.0, $outlet->currentA);
+        $this->assertSame(-1.0, $outlet->powerW);
+        $this->assertSame(-1.0, $outlet->energyKwh);
+    }
+
     public function testGetAllOutletsReturnsArray(): void
     {
         $provider = $this->createMock(ProtocolProviderInterface::class);
@@ -183,7 +208,7 @@ class ApcPduTest extends TestCase
                 'module_index' => 1,
                 'pdu_index' => 1,
                 'name' => 'PDU-1',
-                'load_status' => 1,
+                'load_status' => 2,
                 'power' => 1000.0,
                 'peak_power' => 1000.0,
                 'peak_power_timestamp' => '2024-01-01 00:00:00',
@@ -236,7 +261,7 @@ class ApcPduTest extends TestCase
                 'module_index' => 1,
                 'pdu_index' => 1,
                 'name' => 'PDU-1',
-                'load_status' => 1,
+                'load_status' => 2,
                 'power' => 1000.0,
                 'peak_power' => 1000.0,
                 'peak_power_timestamp' => '2024-01-01 00:00:00',
@@ -299,7 +324,7 @@ class ApcPduTest extends TestCase
                     'module_index' => 1,
                     'pdu_index' => $pduIndex,
                     'name' => 'PDU',
-                    'load_status' => 1,
+                    'load_status' => 2,
                     'power' => 1000.0,
                     'peak_power' => 1000.0,
                     'peak_power_timestamp' => '2024-01-01 00:00:00',

@@ -65,6 +65,10 @@ final class SshClient
             return;
         }
 
+        if (!function_exists('ssh2_connect')) {
+            throw new PduException('SSH requires the PHP ssh2 extension');
+        }
+
         $connection = @ssh2_connect($this->host, $this->port);
         if ($connection === false) {
             throw new PduException("Failed to connect to SSH host: {$this->host}:{$this->port}");

@@ -73,7 +73,7 @@ final class ApcPduOutlet
     {
         $value = (int) $this->protocol->getOutletMetric(OutletMetric::State, $this->pduIndex, $this->outletNumber);
 
-        return PowerState::tryFrom($value) ?? PowerState::Off;
+        return PowerState::tryFrom($value) ?? PowerState::Unknown;
     }
 
     /**
@@ -127,21 +127,21 @@ final class ApcPduOutlet
     {
         $metrics = $this->protocol->getOutletMetricsBatch($this->pduIndex, $this->outletNumber);
 
-        $stateValue = (int) ($metrics[OutletMetric::State->value] ?? 1);
-        $state = PowerState::tryFrom($stateValue) ?? PowerState::Off;
+        $stateValue = (int) ($metrics[OutletMetric::State->value] ?? PowerState::Unknown->value);
+        $state = PowerState::tryFrom($stateValue) ?? PowerState::Unknown;
 
         return new OutletStatus(
             moduleIndex: (int) ($metrics[OutletMetric::ModuleIndex->value] ?? 0),
-            pduIndex: (int) ($metrics[OutletMetric::PduIndex->value] ?? 0),
+            pduIndex: (int) ($metrics[OutletMetric::PduIndex->value] ?? $this->pduIndex),
             name: (string) ($metrics[OutletMetric::Name->value] ?? ''),
-            index: (int) ($metrics[OutletMetric::Index->value] ?? 0),
+            index: (int) ($metrics[OutletMetric::Index->value] ?? $this->outletNumber),
             state: $state,
-            currentA: (float) ($metrics[OutletMetric::Current->value] ?? 0.0),
-            powerW: (float) ($metrics[OutletMetric::Power->value] ?? 0.0),
-            peakPowerW: (float) ($metrics[OutletMetric::PeakPower->value] ?? 0.0),
+            currentA: (float) ($metrics[OutletMetric::Current->value] ?? -1.0),
+            powerW: (float) ($metrics[OutletMetric::Power->value] ?? -1.0),
+            peakPowerW: (float) ($metrics[OutletMetric::PeakPower->value] ?? -1.0),
             peakPowerTimestamp: (string) ($metrics[OutletMetric::PeakPowerTimestamp->value] ?? ''),
             peakPowerStartTime: (string) ($metrics[OutletMetric::PeakPowerStartTime->value] ?? ''),
-            energyKwh: (float) ($metrics[OutletMetric::Energy->value] ?? 0.0),
+            energyKwh: (float) ($metrics[OutletMetric::Energy->value] ?? -1.0),
             energyStartTime: (string) ($metrics[OutletMetric::EnergyStartTime->value] ?? ''),
             outletType: (string) ($metrics[OutletMetric::OutletType->value] ?? ''),
             externalLink: (string) ($metrics[OutletMetric::ExternalLink->value] ?? ''),

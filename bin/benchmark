@@ -8,7 +8,6 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use Sunfox\ApcPdu\ApcPdu;
 use Sunfox\ApcPdu\ApcPduFactory;
 use Sunfox\ApcPdu\DeviceMetric;
-use Sunfox\ApcPdu\OutletMetric;
 
 // Load .env file if it exists
 $envFile = __DIR__ . '/../.env';
@@ -91,8 +90,6 @@ if ($useSsh) {
 if ($useV1) {
     $community = $options['community'] ?? getenv('PDU_SNMP_COMMUNITY') ?: 'public';
     echo "APC PDU Benchmark (SNMPv1" . ($useSsh ? " + SSH" : "") . ")\n";
-    echo "Host: {$host}\n";
-    echo "Community: {$community}\n";
     echo str_repeat('=', 70) . "\n\n";
 
     $nativePdu = ApcPduFactory::snmpV1Native($host, $community);
@@ -110,8 +107,6 @@ if ($useV1) {
     }
 
     echo "APC PDU Benchmark (SNMPv3" . ($useSsh ? " + SSH" : "") . ")\n";
-    echo "Host: {$host}\n";
-    echo "User: {$user}\n";
     echo str_repeat('=', 70) . "\n\n";
 
     $nativePdu = ApcPduFactory::snmpV3Native($host, $user, $authPass, $privPass);
@@ -174,7 +169,7 @@ function printResult(string $label, float $nativeTime, float $binaryTime, float 
 }
 
 // Run benchmarks
-echo "Running benchmarks (5 iterations each)...\n\n";
+echo "Running benchmarks (3 to 5 iterations each)...\n\n";
 
 if ($sshPdu !== null) {
     printf("%-25s %10s %10s %10s %10s\n", 'Operation', 'Native', 'Binary', 'FreeDSx', 'SSH');
@@ -191,7 +186,7 @@ $freedsxTime = benchmark(fn() => $freedsxPdu->getDevice(DeviceMetric::Power));
 $sshTime = $sshPdu !== null ? benchmark(fn() => $sshPdu->getDevice(DeviceMetric::Power)) : null;
 printResult('Single device metric', $nativeTime, $binaryTime, $freedsxTime, $sshTime);
 
-// All device metrics (batch) - SSH only supports Power, PeakPower, Energy
+// All device metrics (batch)
 $nativeTime = benchmark(fn() => $nativePdu->getDeviceStatus());
 $binaryTime = benchmark(fn() => $binaryPdu->getDeviceStatus());
 $freedsxTime = benchmark(fn() => $freedsxPdu->getDeviceStatus());
@@ -199,23 +194,30 @@ $freedsxTime = benchmark(fn() => $freedsxPdu->getDeviceStatus());
 printResult('Device metrics (batch)', $nativeTime, $binaryTime, $freedsxTime, null);
 
 // Single outlet metric
-$nativeTime = benchmark(fn() => $nativePdu->getOutlet(1, 1, OutletMetric::Power));
-$binaryTime = benchmark(fn() => $binaryPdu->getOutlet(1, 1, OutletMetric::Power));
-$freedsxTime = benchmark(fn() => $freedsxPdu->getOutlet(1, 1, OutletMetric::Power));
-$sshTime = $sshPdu !== null ? benchmark(fn() => $sshPdu->getOutlet(1, 1, OutletMetric::Power)) : null;
+$nativeTime = benchmark(fn() => $nativePdu->getOutlet(1)->getPower());
+$binaryTime = benchmark(fn() => $binaryPdu->getOutlet(1)->getPower());
+$freedsxTime = benchmark(fn() => $freedsxPdu->getOutlet(1)->getPower());
+$sshTime = $sshPdu !== null ? benchmark(fn() => $sshPdu->getOutlet(1)->getPower()) : null;
 printResult('Single outlet metric', $nativeTime, $binaryTime, $freedsxTime, $sshTime);
 
 // All outlet metrics for one outlet (batch) - SSH only supports limited metrics
-$nativeTime = benchmark(fn() => $nativePdu->getOutletStatus(1, 1));
-$binaryTime = benchmark(fn() => $binaryPdu->getOutletStatus(1, 1));
-$freedsxTime = benchmark(fn() => $freedsxPdu->getOutletStatus(1, 1));
+$nativeTime = benchmark(fn() => $nativePdu->getOutlet(1)->getStatus());
+$binaryTime = benchmark(fn() => $binaryPdu->getOutlet(1)->getStatus());
+$freedsxTime = benchmark(fn() => $freedsxPdu->getOutlet(1)->getStatus());
 // SSH doesn't support full outlet status, skip this test
 printResult('Outlet metrics (batch)', $nativeTime, $binaryTime, $freedsxTime, null);
 
+function readAllOutlets(ApcPdu $pdu): void
+{
+    foreach ($pdu->getAllOutlets() as $outlet) {
+        $outlet->getStatus();
+    }
+}
+
 // All outlets (24 batch requests)
-$nativeTime = benchmark(fn() => $nativePdu->getAllOutlets(1), 3);
-$binaryTime = benchmark(fn() => $binaryPdu->getAllOutlets(1), 3);
-$freedsxTime = benchmark(fn() => $freedsxPdu->getAllOutlets(1), 3);
+$nativeTime = benchmark(fn() => readAllOutlets($nativePdu), 3);
+$binaryTime = benchmark(fn() => readAllOutlets($binaryPdu), 3);
+$freedsxTime = benchmark(fn() => readAllOutlets($freedsxPdu), 3);
 // SSH doesn't support full outlet status, skip this test
 printResult('All 24 outlets', $nativeTime, $binaryTime, $freedsxTime, null);
 

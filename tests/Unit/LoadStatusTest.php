@@ -11,8 +11,8 @@ class LoadStatusTest extends TestCase
 {
     public function testEnumValues(): void
     {
-        $this->assertSame(1, LoadStatus::Normal->value);
-        $this->assertSame(2, LoadStatus::LowLoad->value);
+        $this->assertSame(2, LoadStatus::Normal->value);
+        $this->assertSame(1, LoadStatus::LowLoad->value);
         $this->assertSame(3, LoadStatus::NearOverload->value);
         $this->assertSame(4, LoadStatus::Overload->value);
     }
@@ -21,7 +21,7 @@ class LoadStatusTest extends TestCase
     {
         $cases = LoadStatus::cases();
 
-        $this->assertCount(4, $cases);
+        $this->assertCount(5, $cases);
         $this->assertContains(LoadStatus::Normal, $cases);
         $this->assertContains(LoadStatus::LowLoad, $cases);
         $this->assertContains(LoadStatus::NearOverload, $cases);
@@ -30,8 +30,9 @@ class LoadStatusTest extends TestCase
 
     public function testTryFromValidValues(): void
     {
-        $this->assertSame(LoadStatus::Normal, LoadStatus::tryFrom(1));
-        $this->assertSame(LoadStatus::LowLoad, LoadStatus::tryFrom(2));
+        $this->assertSame(LoadStatus::NotSupported, LoadStatus::tryFrom(5));
+        $this->assertSame(LoadStatus::Normal, LoadStatus::tryFrom(2));
+        $this->assertSame(LoadStatus::LowLoad, LoadStatus::tryFrom(1));
         $this->assertSame(LoadStatus::NearOverload, LoadStatus::tryFrom(3));
         $this->assertSame(LoadStatus::Overload, LoadStatus::tryFrom(4));
     }
@@ -39,6 +40,6 @@ class LoadStatusTest extends TestCase
     public function testTryFromInvalidValue(): void
     {
         $this->assertNull(LoadStatus::tryFrom(0));
-        $this->assertNull(LoadStatus::tryFrom(5));
+        $this->assertNull(LoadStatus::tryFrom(6));
     }
 }

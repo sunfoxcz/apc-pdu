@@ -51,7 +51,7 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         }
 
         // Convert microseconds to seconds with minimum of 1
-        $this->timeoutSeconds = max(1, (int) ($timeout / 1000000));
+        $this->timeoutSeconds = max(1, (int) ceil($timeout / 1000000));
     }
 
     public static function isAvailable(): bool
@@ -70,7 +70,7 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         ]);
 
         try {
-            $value = $client->getValue($oid);
+            $value = $client->getOid($oid)?->getValue();
             if ($value === null) {
                 throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
             }
@@ -108,6 +108,9 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
                 if (!str_starts_with($oid, '.')) {
                     $oid = '.' . $oid;
                 }
+                if ($oidObj->getValue() === null) {
+                    throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
+                }
                 $results[$oid] = (string) $oidObj->getValue();
             }
             return $results;
@@ -135,7 +138,7 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         );
 
         try {
-            $value = $client->getValue($oid);
+            $value = $client->getOid($oid)?->getValue();
             if ($value === null) {
                 throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
             }
@@ -181,6 +184,9 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
                 if (!str_starts_with($oid, '.')) {
                     $oid = '.' . $oid;
                 }
+                if ($oidObj->getValue() === null) {
+                    throw new PduException("SNMP GET failed for OID: {$oid} - null value returned");
+                }
                 $results[$oid] = (string) $oidObj->getValue();
             }
             return $results;
@@ -225,8 +231,7 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
             $options['priv_pwd'] = $privPassphrase;
         }
 
-        // Use custom protocol handler with lenient security model
-        // Some APC PDUs don't set auth/priv flags in response headers properly
+        // Accept plaintext USM reports for time synchronization on APC devices.
         $options['_protocol_handler'] = new ClientProtocolHandler(
             $options,
             null,

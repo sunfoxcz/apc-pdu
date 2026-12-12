@@ -28,6 +28,8 @@ final class SshProvider implements ProtocolProviderInterface
 
     public function getDeviceMetric(DeviceMetric $metric, int $pduIndex): float|int|string
     {
+        self::validatePduIndex($pduIndex);
+
         // APC CLI commands for device metrics
         // Format: devReading [id#:]<power | energy | appower | pf>
         $prefix = $pduIndex > 1 ? "{$pduIndex}:" : '';
@@ -68,9 +70,14 @@ final class SshProvider implements ProtocolProviderInterface
         foreach ($availableMetrics as $metric) {
             try {
                 $results[$metric->value] = $this->getDeviceMetric($metric, $pduIndex);
-            } catch (PduException) {
+            } catch (PduException $e) {
                 // Skip unavailable metrics
+                $lastError = $e;
             }
+        }
+
+        if ($results === [] && isset($lastError)) {
+            throw $lastError;
         }
 
         return $results;
@@ -78,6 +85,11 @@ final class SshProvider implements ProtocolProviderInterface
 
     public function getOutletMetric(PduOutletMetric $metric, int $pduIndex, int $outletNumber): float|int|string
     {
+        self::validatePduIndex($pduIndex);
+        if ($outletNumber < 1 || $outletNumber > $this->outletsPerPdu) {
+            throw new PduException("Outlet number must be between 1 and {$this->outletsPerPdu}");
+        }
+
         // Calculate global outlet number for NPS
         $globalOutlet = (($pduIndex - 1) * $this->outletsPerPdu) + $outletNumber;
 
@@ -121,12 +133,24 @@ final class SshProvider implements ProtocolProviderInterface
         foreach ($availableMetrics as $metric) {
             try {
                 $results[$metric->value] = $this->getOutletMetric($metric, $pduIndex, $outletNumber);
-            } catch (PduException) {
+            } catch (PduException $e) {
                 // Skip unavailable metrics
+                $lastError = $e;
             }
         }
 
+        if ($results === [] && isset($lastError)) {
+            throw $lastError;
+        }
+
         return $results;
+    }
+
+    private static function validatePduIndex(int $pduIndex): void
+    {
+        if ($pduIndex < 1 || $pduIndex > 4) {
+            throw new PduException('PDU index must be between 1 and 4');
+        }
     }
 
     public function getHost(): string

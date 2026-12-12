@@ -86,7 +86,7 @@ class ApcPduOutletTest extends TestCase
         $this->assertSame(PowerState::On, $outlet->getState());
     }
 
-    public function testGetStateDefaultsToOffOnInvalidValue(): void
+    public function testGetStateIsUnknownOnInvalidValue(): void
     {
         $provider = $this->createMock(ProtocolProviderInterface::class);
         $provider->expects($this->once())
@@ -96,7 +96,7 @@ class ApcPduOutletTest extends TestCase
 
         $outlet = new ApcPduOutlet($provider, 1, 5);
 
-        $this->assertSame(PowerState::Off, $outlet->getState());
+        $this->assertSame(PowerState::Unknown, $outlet->getState());
     }
 
     public function testGetCurrent(): void

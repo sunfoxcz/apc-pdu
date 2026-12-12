@@ -81,43 +81,43 @@ class ApcAp8xxxOidMapTest extends TestCase
     public function testDeviceOidApparentPower(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::ApparentPower, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.11.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.16.1', $oid);
     }
 
     public function testDeviceOidPowerFactor(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::PowerFactor, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.12.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.17.1', $oid);
     }
 
     public function testDeviceOidOutletCount(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::OutletCount, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.13.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.2.1.4.1', $oid);
     }
 
     public function testDeviceOidPhaseCount(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::PhaseCount, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.14.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.2.1.7.1', $oid);
     }
 
     public function testDeviceOidLowLoadThreshold(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::LowLoadThreshold, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.16.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.7.1', $oid);
     }
 
     public function testDeviceOidNearOverloadThreshold(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::NearOverloadThreshold, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.17.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.8.1', $oid);
     }
 
     public function testDeviceOidOverloadRestriction(): void
     {
         $oid = $this->oidMap->deviceOid(DeviceMetric::OverloadRestriction, 1);
-        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.18.1', $oid);
+        $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.9.1', $oid);
     }
 
     public function testDeviceOidWithPduIndex2(): void

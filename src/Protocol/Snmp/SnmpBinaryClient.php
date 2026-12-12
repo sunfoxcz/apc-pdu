@@ -24,9 +24,12 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
 
     public static function isAvailable(): bool
     {
-        $output = shell_exec('which snmpget 2>/dev/null');
+        if (!function_exists('exec')) {
+            return false;
+        }
 
-        return $output !== null && trim($output) !== '';
+        exec('command -v snmpget 2>/dev/null', $output, $status);
+        return $status === 0;
     }
 
     public function getV1(string $oid, string $community): string
@@ -49,7 +52,7 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $oidsEscaped = array_map('escapeshellarg', $oids);
 
         $cmd = sprintf(
-            'snmpget -v1 -c %s -t %d -r %d -Oqv %s %s 2>&1',
+            'snmpget -v1 -c %s -t %d -r %d -Oqve %s %s 2>&1',
             escapeshellarg($community),
             $timeoutSeconds,
             $this->retries,
@@ -104,13 +107,10 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $oidsEscaped = array_map('escapeshellarg', $oids);
 
         $cmd = sprintf(
-            'snmpget -v3 -l %s -u %s -a %s -A %s -x %s -X %s -t %d -r %d -Oqv %s %s 2>&1',
+            'snmpget -v3 -l %s -u %s %s -t %d -r %d -Oqve %s %s 2>&1',
             escapeshellarg($securityLevel),
             escapeshellarg($username),
-            escapeshellarg($authProtocol),
-            escapeshellarg($authPassphrase),
-            escapeshellarg($privProtocol),
-            escapeshellarg($privPassphrase),
+            $this->securityOptions($securityLevel, $authProtocol, $authPassphrase, $privProtocol, $privPassphrase),
             $timeoutSeconds,
             $this->retries,
             escapeshellarg($this->host),
@@ -120,6 +120,25 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $output = $this->executeCommand($cmd);
 
         return $this->parseBatchOutput($oids, $output);
+    }
+
+    private function securityOptions(
+        string $securityLevel,
+        string $authProtocol,
+        string $authPassphrase,
+        string $privProtocol,
+        string $privPassphrase,
+    ): string {
+        if ($securityLevel === 'noAuthNoPriv') {
+            return '';
+        }
+
+        $options = '-a ' . escapeshellarg($authProtocol) . ' -A ' . escapeshellarg($authPassphrase);
+        if ($securityLevel === 'authPriv') {
+            $options .= ' -x ' . escapeshellarg($privProtocol) . ' -X ' . escapeshellarg($privPassphrase);
+        }
+
+        return $options;
     }
 
     public function getHost(): string
@@ -135,33 +154,31 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
      */
     private function executeCommand(string $cmd): string
     {
-        $output = shell_exec($cmd);
-
-        if ($output === null || $output === false) {
-            throw new PduException('SNMP GET failed: command execution failed');
-        }
-
-        $output = trim($output);
-
-        // Check if snmpget binary is not found
-        if (
-            str_contains($output, 'snmpget: not found')
-            || str_contains($output, 'snmpget: command not found')
-            || str_contains($output, 'not found')
-            && str_contains($output, 'snmpget')
-        ) {
-            throw new SnmpBinaryNotFoundException('snmpget');
-        }
-
-        if (str_contains($output, 'Timeout') || str_contains($output, 'No Response')) {
-            throw new PduException('SNMP GET failed: timeout');
-        }
-
-        if (str_contains($output, 'No Such Object') || str_contains($output, 'No Such Instance')) {
+        $output = $this->runCommand($cmd, 'snmpget');
+        if (preg_match('/^No Such (?:Object|Instance)/im', $output)) {
             throw new PduException('SNMP GET failed: object not found');
         }
 
         return $output;
+    }
+
+    private function runCommand(string $cmd, string $binary): string
+    {
+        if (!function_exists('exec')) {
+            throw new PduException('The SNMP binary client requires exec()');
+        }
+
+        exec($cmd, $lines, $code);
+        if ($code === 127) {
+            throw new SnmpBinaryNotFoundException($binary);
+        }
+        if ($code !== 0 || $lines === []) {
+            $output = implode("\n", $lines);
+            $reason = preg_match('/Timeout|No Response/i', $output) ? 'timeout' : 'command failed';
+            throw new PduException("{$binary}: {$reason} (exit {$code})");
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -209,7 +226,7 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
             escapeshellarg($value),
         );
 
-        $this->executeSetCommand($cmd, $oid);
+        $this->runCommand($cmd, 'snmpset');
     }
 
     public function setV3(
@@ -226,13 +243,10 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
         $timeoutSeconds = (int) ceil($this->timeout / 1000000);
 
         $cmd = sprintf(
-            'snmpset -v3 -l %s -u %s -a %s -A %s -x %s -X %s -t %d -r %d %s %s %s %s 2>&1',
+            'snmpset -v3 -l %s -u %s %s -t %d -r %d %s %s %s %s 2>&1',
             escapeshellarg($securityLevel),
             escapeshellarg($username),
-            escapeshellarg($authProtocol),
-            escapeshellarg($authPassphrase),
-            escapeshellarg($privProtocol),
-            escapeshellarg($privPassphrase),
+            $this->securityOptions($securityLevel, $authProtocol, $authPassphrase, $privProtocol, $privPassphrase),
             $timeoutSeconds,
             $this->retries,
             escapeshellarg($this->host),
@@ -241,41 +255,6 @@ final class SnmpBinaryClient implements SnmpWritableClientInterface
             escapeshellarg($value),
         );
 
-        $this->executeSetCommand($cmd, $oid);
-    }
-
-    /**
-     * Execute SNMP SET command.
-     *
-     * @throws PduException
-     * @throws SnmpBinaryNotFoundException
-     */
-    private function executeSetCommand(string $cmd, string $oid): void
-    {
-        $output = shell_exec($cmd);
-
-        if ($output === null || $output === false) {
-            throw new PduException("SNMP SET failed for OID: {$oid} - command execution failed");
-        }
-
-        $output = trim($output);
-
-        // Check if snmpset binary is not found
-        if (
-            str_contains($output, 'snmpset: not found')
-            || str_contains($output, 'snmpset: command not found')
-            || str_contains($output, 'not found')
-            && str_contains($output, 'snmpset')
-        ) {
-            throw new SnmpBinaryNotFoundException('snmpset');
-        }
-
-        if (str_contains($output, 'Timeout') || str_contains($output, 'No Response')) {
-            throw new PduException("SNMP SET failed for OID: {$oid} - timeout");
-        }
-
-        if (str_contains($output, 'Error') || str_contains($output, 'failed')) {
-            throw new PduException("SNMP SET failed for OID: {$oid} - {$output}");
-        }
+        $this->runCommand($cmd, 'snmpset');
     }
 }
