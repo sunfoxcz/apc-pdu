@@ -328,6 +328,28 @@ OutletCommand::Reboot; // 3
 
 ## Development
 
+### Updating PowerNet OIDs
+
+The SNMP providers use `ApcAp8xxxOidMap` to map public metrics and write operations to
+`Rpdu2Oid` cases. The map handles table indices and unit conversions. The generator also
+exports the legacy `rPDU` branch as `RpduOid`. Both enums are internal and ship with the
+library. Reading a PDU requires only the generated PHP files.
+
+Run these commands from the repository root to regenerate both enums from
+[PowerNet MIB 4.6.1](docs/powernet461.mib) or check the current files without writing them.
+
+```bash
+php bin/generate-mib-enums
+php bin/generate-mib-enums --check
+vendor/bin/phpunit --testsuite Unit
+```
+
+For a new release, place the MIB in `docs/` and update the default filename in
+`bin/generate-mib-enums`. You can also pass a MIB path as the last argument to either command.
+Review changes in `src/Protocol/Snmp/Mib/` against the [OID reference](docs/APC_PDU_AP8XXX_OID_Reference.md).
+Check the object counts and numeric OIDs in the tests before committing the MIB and both enums together.
+Keep numeric expectations independent of the generated code.
+
 ### Running Tests with Docker
 
 ```bash

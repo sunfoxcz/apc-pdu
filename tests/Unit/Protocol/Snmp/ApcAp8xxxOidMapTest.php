@@ -219,6 +219,17 @@ class ApcAp8xxxOidMapTest extends TestCase
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.9.4.3.1.13.1', $oid);
     }
 
+    public function testOutletWriteOidsForGuestPdu(): void
+    {
+        $base = '.1.3.6.1.4.1.318.1.1.26.9';
+        $this->assertSame($base . '.2.4.1.5.29', $this->oidMap->outletStateControlOid(29));
+        $this->assertSame($base . '.4.1.1.3.29', $this->oidMap->outletNameConfigOid(29));
+        $this->assertSame($base . '.4.1.1.5.29', $this->oidMap->outletLowLoadThresholdConfigOid(29));
+        $this->assertSame($base . '.4.1.1.6.29', $this->oidMap->outletNearOverloadThresholdConfigOid(29));
+        $this->assertSame($base . '.4.1.1.7.29', $this->oidMap->outletOverloadThresholdConfigOid(29));
+        $this->assertSame($base . '.4.1.1.8.29', $this->oidMap->outletExternalLinkConfigOid(29));
+    }
+
     public function testOutletToSnmpIndexPdu1(): void
     {
         $this->assertSame(1, $this->oidMap->outletToSnmpIndex(1, 1, 24));

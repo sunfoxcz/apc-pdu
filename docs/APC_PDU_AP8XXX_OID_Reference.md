@@ -92,6 +92,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.4.3.1.{metric}.{snmp_index}`
 | .12 | rPDU2OutletMeteredStatusReceptacleType | STRING | - | Outlet type (e.g., "IEC C13") |
 | .13 | rPDU2OutletMeteredStatusExternalLink | STRING | - | External URL link |
 
+> The library uses watts for outlet power and peak power. PowerNet 4.6.1 omits the unit for these two objects.
 > For on/off status use the switched outlet status table. Metered status describes load.
 
 ## Outlet Status OIDs (Switched)
@@ -123,7 +124,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.4.1.1.{metric}.{snmp_index}`
 | .7 | rPDU2OutletMeteredConfigOverloadCurrentThreshold | INTEGER (W) | RW | Overload threshold |
 | .8 | rPDU2OutletMeteredConfigExternalLink | STRING | RW | External URL link |
 
-PowerNet MIB 4.5.8 explicitly specifies watts for metered outlet thresholds in columns 5–7 despite their names.
+[PowerNet MIB 4.6.1](powernet461.mib) explicitly specifies watts for metered outlet thresholds in columns 5–7 despite their names.
 
 ## Outlet Switched Control OIDs
 
