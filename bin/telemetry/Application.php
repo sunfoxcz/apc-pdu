@@ -33,7 +33,7 @@ final class Application
         $backend = (string) ($options['backend'] ?? '');
         if (
             ($live || $backend !== '')
-            && !in_array($backend, ['freedsx-fresh', 'freedsx-reuse', 'native', 'binary'], true)
+            && !in_array($backend, ['freedsx', 'native', 'binary'], true)
         ) {
             throw new CliError('Select a backend with --backend. See --help for available options.');
         }
@@ -45,8 +45,8 @@ final class Application
         }
         $nativeBaseline = $backend === 'native' && $layout === 'baseline';
         $warm = isset($options['warm']);
-        if ($warm && !($backend === 'freedsx-reuse' || ($backend === 'native' && !$nativeBaseline))) {
-            throw new CliError('Use --warm with freedsx-reuse or with Native in batch mode.');
+        if ($warm && !($backend === 'freedsx' || ($backend === 'native' && !$nativeBaseline))) {
+            throw new CliError('Use --warm with FreeDSx or with Native in batch mode.');
         }
 
         $size = self::integer($options, 'size', 4, 1, 24);
@@ -102,7 +102,7 @@ final class Application
             },
             $budget,
             $deadline,
-            str_starts_with($backend, 'freedsx') ? $retries : 0,
+            $backend === 'freedsx' ? $retries : 0,
         );
         $baseline = $layout === 'baseline'
             ? static function (\Closure $read) use ($nativeBaseline): void {
@@ -140,11 +140,7 @@ final class Application
                 if ($phase === 'cold') {
                     $transport = match ($backend) {
                         'native' => new NativeTransport($credentials, $retries, $maxOids, $nativeBaseline, $timeout),
-                        'freedsx-fresh', 'freedsx-reuse' => FreeDsxTransport::create(
-                            $credentials,
-                            $backend === 'freedsx-reuse',
-                            $timeout,
-                        ),
+                        'freedsx' => FreeDsxTransport::create($credentials, $timeout),
                         default => new BinaryTransport($credentials, $retries, $layout === 'bulk', $timeout),
                     };
                 }
@@ -295,7 +291,7 @@ without contacting a PDU.
   --layout=rows|columns|single|probe|baseline|bulk    Defaults to rows
   --size=1..24          Outlets per batch or GETBULK max-repetitions (default 4)
   --bulk-columns=1|2|4  Columns per GETBULK request (default 4)
-  --backend=freedsx-fresh|freedsx-reuse|native|binary
+  --backend=freedsx|native|binary
   --max-oids=1..330     OIDs per Native GET in batch mode (default 24)
 
 Once the target and workload are approved, use --live with --backend,

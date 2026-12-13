@@ -22,12 +22,12 @@ final class FreeDsxTransport
     private ?array $session = null;
 
     /** @param Closure(): array{SnmpClient, ?ObservedProtocol} $connect */
-    public function __construct(Closure $connect, private readonly bool $reuse)
+    public function __construct(Closure $connect)
     {
         $this->connect = $connect;
     }
 
-    public static function create(Credentials $credentials, bool $reuse, int $timeoutSeconds = 1): self
+    public static function create(Credentials $credentials, int $timeoutSeconds = 1): self
     {
         if (!class_exists(SnmpClient::class)) {
             throw new CliError('The FreeDSx backend requires the freedsx/snmp package.');
@@ -42,7 +42,7 @@ final class FreeDsxTransport
             $handler = new ObservedProtocol($options, securityModelFactory: new LenientSecurityModelModuleFactory());
             $options['_protocol_handler'] = $handler;
             return [new SnmpClient($options), $handler];
-        }, $reuse);
+        });
     }
 
     public function __invoke(Batch $batch): Reply
@@ -72,7 +72,7 @@ final class FreeDsxTransport
                 default => ReadStatus::fromDiagnostic($e->getMessage()),
             };
         }
-        if (!$this->reuse || in_array($status, [ReadStatus::Connection, ReadStatus::Security], true)) {
+        if (in_array($status, [ReadStatus::Connection, ReadStatus::Security], true)) {
             $client->close();
             $this->session = null;
         }

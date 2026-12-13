@@ -94,6 +94,48 @@ class SnmpFreeDsxClientTest extends TestCase
         $this->assertSame([], $result);
     }
 
+    public function testV3ReusesTheClientAcrossReadsAndWritesUntilCredentialsChange(): void
+    {
+        $first = $this->createMock(SnmpClient::class);
+        $first->expects($this->exactly(2))->method('get')->willReturnOnConsecutiveCalls(
+            new OidList(Oid::fromInteger('1.2', 1)),
+            new OidList(Oid::fromInteger('1.2', 2)),
+        );
+        $first->expects($this->once())->method('set');
+        $second = $this->createMock(SnmpClient::class);
+        $second->expects($this->once())->method('get')->willReturn(new OidList(Oid::fromInteger('1.2', 3)));
+        $clients = [$first, $second];
+        $client = new SnmpFreeDsxClient('unused', clientFactory: static function () use (&$clients) {
+            return array_shift($clients);
+        });
+
+        $profile = ['user', 'authPriv', 'SHA', 'auth', 'AES', 'priv'];
+        $this->assertSame('1', $client->getV3('.1.2', ...$profile));
+        $client->setV3('.1.2', 'i', '2', ...$profile);
+        $this->assertSame(['.1.2' => '2'], $client->getV3Batch(['.1.2'], ...$profile));
+        $this->assertSame('3', $client->getV3('.1.2', 'user', 'authPriv', 'SHA', 'auth', 'AES', 'changed'));
+    }
+
+    public function testWriteTimeoutDiscardsTheClientBeforeTheNextRead(): void
+    {
+        $failed = $this->createMock(SnmpClient::class);
+        $failed->expects($this->once())->method('set')->willThrowException(new ConnectionException('timeout'));
+        $fresh = $this->createMock(SnmpClient::class);
+        $fresh->expects($this->once())->method('get')->willReturn(new OidList(Oid::fromInteger('1.2', 2)));
+        $clients = [$failed, $fresh];
+        $client = new SnmpFreeDsxClient('unused', clientFactory: static function () use (&$clients) {
+            return array_shift($clients);
+        });
+
+        try {
+            $client->setV1('.1.2', 'i', '2', 'private');
+            $this->fail('Expected a write timeout');
+        } catch (PduException $e) {
+            $this->assertInstanceOf(ConnectionException::class, $e->getPrevious());
+        }
+        $this->assertSame('2', $client->getV1('.1.2', 'private'));
+    }
+
     public function testV1RetriesOnlyConnectionFailuresAndPreservesRequestedKeys(): void
     {
         $snmp = $this->createMock(SnmpClient::class);
@@ -102,13 +144,16 @@ class SnmpFreeDsxClientTest extends TestCase
                 $this->throwException(new ConnectionException('timeout')),
                 new OidList(Oid::fromString('.1.3', ''), Oid::fromInteger('1.2', 0)),
             );
-        $client = new SnmpFreeDsxClient('unused', 1200000, 1, function (array $options) use ($snmp) {
+        $created = 0;
+        $client = new SnmpFreeDsxClient('unused', 1200000, 1, function (array $options) use ($snmp, &$created) {
+            $created++;
             $this->assertSame(1, $options['version']);
             $this->assertSame('private', $options['community']);
             $this->assertSame(2, $options['timeout_read']);
             return $snmp;
         });
         $this->assertSame(['.1.2' => '0', '1.3' => ''], $client->getV1Batch(['.1.2', '1.3'], 'private'));
+        $this->assertSame(2, $created);
     }
 
     #[TestWith(['SHA', 'AES', 'sha1', 'aes128'])]

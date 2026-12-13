@@ -271,7 +271,7 @@ final class TelemetryTest extends TestCase
         $sessions = [[$first, null], [$second, null]];
         $client = new FreeDsxTransport(static function () use (&$sessions): array {
             return array_shift($sessions) ?? throw new \LogicException('Unexpected client');
-        }, true);
+        });
         $runner = new Runner(Closure::fromCallable($client), 10, hrtime(true) + 10_000_000_000, 2);
         $sample = $runner->run($plan, false, 4, hrtime(true), Runner::utc());
         self::assertTrue($sample['complete']);

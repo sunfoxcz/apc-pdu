@@ -13,7 +13,7 @@ Native with four outlets per GET also returned every reading, with a median of *
 
 | Benchmark backend | Implementation | Version tested |
 | --- | --- | --- |
-| FreeDSx (`freedsx-reuse`) | [FreeDSx/SNMP](https://github.com/FreeDSx/SNMP), a pure PHP client installed via Composer as `freedsx/snmp` | 0.5.3 |
+| FreeDSx (`freedsx`) | [FreeDSx/SNMP](https://github.com/FreeDSx/SNMP), a pure PHP client installed via Composer as `freedsx/snmp` | 0.5.3 |
 | Native (`native`) | [PHP SNMP extension](https://www.php.net/manual/en/book.snmp.php) (`ext-snmp`), using [SNMP::get](https://www.php.net/manual/en/snmp.get.php) with an array of OIDs | 8.2.36 |
 | Binary (`binary`) | Net-SNMP command-line tools [snmpget](https://www.net-snmp.org/docs/man/snmpget.html) and [snmpbulkget](https://www.net-snmp.org/docs/man/snmpbulkget.html) | 5.9.4.pre2 |
 
@@ -103,7 +103,7 @@ in the process environment. Supply `PDU_SNMP_USER`, `PDU_SNMP_AUTH_PASS` and
 itself. Use `--allow-bulk` only if GETBULK is authorized.
 
 ```sh
-php bin/benchmark-telemetry --live --backend=freedsx-reuse --layout=bulk --allow-bulk \
+php bin/benchmark-telemetry --live --backend=freedsx --layout=bulk --allow-bulk \
   --bulk-columns=4 --size=12 --timeout=3 --retries=0 --call-budget=4 --seconds=20
 
 php bin/benchmark-telemetry --live --backend=native --layout=rows --size=4 \

@@ -27,6 +27,10 @@ use Throwable;
 final class SnmpFreeDsxClient implements SnmpWritableClientInterface
 {
     private int $timeoutSeconds;
+    private ?SnmpClient $client = null;
+
+    /** @var array<string, mixed> */
+    private array $clientOptions = [];
 
     /**
      * @param null|Closure(array<string, mixed>): SnmpClient $clientFactory
@@ -169,10 +173,13 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         $remaining = $this->retries;
         while (true) {
             try {
-                return $this->createClient($options)->get(...$oids);
+                return $this->getClient($options)->get(...$oids);
             } catch (Throwable $e) {
-                if ($e instanceof ConnectionException && $remaining-- > 0) {
-                    continue;
+                if ($e instanceof ConnectionException) {
+                    $this->client = null;
+                    if ($remaining-- > 0) {
+                        continue;
+                    }
                 }
 
                 throw new PduException("SNMP GET failed - {$e->getMessage()}", 0, $e);
@@ -190,10 +197,25 @@ final class SnmpFreeDsxClient implements SnmpWritableClientInterface
         };
 
         try {
-            $this->createClient($options)->set($binding);
+            $this->getClient($options)->set($binding);
         } catch (Throwable $e) {
+            if ($e instanceof ConnectionException) {
+                $this->client = null;
+            }
             throw new PduException("SNMP SET failed for OID: {$oid} - {$e->getMessage()}", 0, $e);
         }
+    }
+
+    /** @param array<string, mixed> $options */
+    private function getClient(array $options): SnmpClient
+    {
+        // Keep SNMPv3 discovery state only for the current host and security profile.
+        if ($this->client === null || $this->clientOptions !== $options) {
+            $this->client = $this->createClient($options);
+            $this->clientOptions = $options;
+        }
+
+        return $this->client;
     }
 
     /** @param array<string, mixed> $options */
