@@ -1,0 +1,38 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Sunfox\ApcPdu\Benchmark\Application;
+use Sunfox\ApcPdu\Benchmark\CliError;
+
+ini_set('display_errors', '0');
+ini_set('log_errors', '0');
+ini_set('zend.exception_ignore_args', '1');
+
+$autoload = __DIR__ . '/../vendor/autoload.php';
+if (is_file($autoload)) {
+    require_once $autoload;
+} else {
+    spl_autoload_register(static function (string $class): void {
+        $prefix = 'Sunfox\\ApcPdu\\';
+        if (str_starts_with($class, $prefix)) {
+            $file = __DIR__ . '/../src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            if (is_file($file)) {
+                require_once $file;
+            }
+        }
+    });
+}
+
+require_once __DIR__ . '/telemetry/bootstrap.php';
+
+try {
+    exit(Application::run(array_slice($argv, 1)));
+} catch (CliError $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
+    exit(1);
+} catch (Throwable) {
+    fwrite(STDERR, "The benchmark stopped because of an internal error.\n");
+    exit(1);
+}

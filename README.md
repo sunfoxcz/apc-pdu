@@ -99,6 +99,9 @@ SET requests. Check the actual state or counter before repeating a command.
 
 ### Performance Comparison
 
+For once-per-minute polling, see the [AP8653 telemetry benchmark](docs/Backend_benchmark.md)
+for batch sizes, sample completeness and timings across four PDUs.
+
 Historical results for SNMPv3 on an AP8653. The outlet benchmarks have since changed to read the current API.
 
 | Operation | Native | Binary | FreeDSx | SSH |
