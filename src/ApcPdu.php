@@ -12,7 +12,6 @@ use Sunfox\ApcPdu\Protocol\WritableProtocolProviderInterface;
 /**
  * APC PDU Reader with Network Port Sharing support
  *
- * Protocol-agnostic facade supporting SNMP and SSH protocols.
  * Tested on AP8653.
  */
 final class ApcPdu
@@ -37,7 +36,7 @@ final class ApcPdu
     /**
      * Get all device-level metrics as a DTO.
      *
-     * Uses batch requests to fetch all metrics in a single SNMP call.
+     * FreeDSx reads the batch in one request. Native reads one OID at a time.
      *
      * @param int $pduIndex PDU index (1-4, default 1)
      */

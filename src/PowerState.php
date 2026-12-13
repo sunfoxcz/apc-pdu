@@ -9,7 +9,7 @@ namespace Sunfox\ApcPdu;
  */
 enum PowerState: int
 {
-    case Unknown = -1; // No switch state available (for example via SSH)
+    case Unknown = -1; // No switch state available
     case Off = 1;
     case On = 2;
 }

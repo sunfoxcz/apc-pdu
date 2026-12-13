@@ -1,22 +1,20 @@
 # APC PDU Library
 
 PHP library for reading data from APC PDU AP8XXX series via SNMP (v1 and v3)
-or SSH with Network Port Sharing support.
+with Network Port Sharing support.
 
 ## Requirements
 
 - PHP 8.2+
-- One of the following backends:
-  - `ext-snmp` - PHP SNMP extension (for Native client)
-  - `net-snmp` - System package (for Binary client)
-  - `freedsx/snmp` 0.5.3 or later (for the FreeDSx client)
-  - `ext-ssh2` - PHP SSH2 extension (for SSH client)
+- Either `freedsx/snmp` 0.5.3 or later (FreeDSx) or the PHP `ext-snmp` extension (Native)
 
 ## Installation
 
 ```bash
 composer require sunfoxcz/apc-pdu
 ```
+
+To use FreeDSx, also run `composer require freedsx/snmp`. For Native, enable `ext-snmp` in PHP.
 
 ## Usage
 
@@ -46,45 +44,26 @@ algorithm names case-insensitively and throws `PduException` for unsupported alg
 
 ### Client Implementations
 
-The library provides multiple SNMP client implementations with automatic discovery:
+`ApcPduFactory::snmpV1()` and `snmpV3()` select FreeDSx first. If it is unavailable,
+they use Native. If neither backend is installed, they throw `NoSnmpClientAvailableException`.
+The selected backend stays the same for the lifetime of the client.
 
-| Method | Description | Dependencies |
-|--------|-------------|--------------|
-| `snmpV1()` / `snmpV3()` | **Auto-detects** best available client | Any of the below |
-| `snmpV1Binary()` / `snmpV3Binary()` | Uses the `snmpget` binary via shell | `net-snmp` package |
-| `snmpV1FreeDsx()` / `snmpV3FreeDsx()` | Uses the FreeDSx SNMP library | `freedsx/snmp` composer package |
-| `snmpV1Native()` / `snmpV3Native()` | Uses PHP's native SNMP functions | `ext-snmp` |
-| `ssh()` | Uses SSH/CLI interface | `ext-ssh2` |
-
-#### Automatic Client Discovery
-
-The `snmpV1()` and `snmpV3()` methods automatically detect and use the best
-available SNMP client in priority order:
-
-1. **Binary** - Most efficient batch operations (`net-snmp` package)
-2. **FreeDSx** - Efficient batch operations, pure PHP (`freedsx/snmp`)
-3. **Native** - Fallback, slower batch operations (`ext-snmp`)
-
-If no client is available, a `NoSnmpClientAvailableException` is thrown.
+| Explicit factory methods | How the library reads a batch | Dependency |
+|---|---|---|
+| `snmpV1FreeDsx()` / `snmpV3FreeDsx()` | One GET for all OIDs | `freedsx/snmp` 0.5.3 or later |
+| `snmpV1Native()` / `snmpV3Native()` | One GET per OID | `ext-snmp` |
 
 ```php
-// Auto-detect best available client (recommended)
+// Choose one of these connections.
 $pdu = ApcPduFactory::snmpV3($host, $user, $authPass, $privPass);
-
-// Or explicitly choose a specific client:
-
-// Binary - requires net-snmp package (apt install snmp)
-$pdu = ApcPduFactory::snmpV3Binary($host, $user, $authPass, $privPass);
-
-// FreeDSx - pure PHP, no extensions required (composer require freedsx/snmp)
 $pdu = ApcPduFactory::snmpV3FreeDsx($host, $user, $authPass, $privPass);
-
-// Native - requires ext-snmp PHP extension
 $pdu = ApcPduFactory::snmpV3Native($host, $user, $authPass, $privPass);
-
-// SSH - uses CLI commands over SSH (requires ext-ssh2)
-$pdu = ApcPduFactory::ssh($host, $sshUser, $sshPass);
 ```
+
+**Upgrading from Binary or SSH.** Replace `snmpV1Binary()` or `snmpV3Binary()` with
+`snmpV1()` or `snmpV3()` using the same arguments and install one of the two dependencies above.
+For `ssh()`, configure SNMP on the PDU and use SNMP credentials with the corresponding factory.
+There is no direct SSH replacement.
 
 The SNMP factories accept a timeout in microseconds and a retry count for reads.
 For example, use the following to make a single attempt per read.
@@ -102,32 +81,9 @@ SET requests. Check the actual state or counter before repeating a command.
 For once-per-minute polling, see the [AP8653 telemetry benchmark](docs/Backend_benchmark.md)
 for batch sizes, sample completeness and timings across four PDUs.
 
-Historical results for SNMPv3 on an AP8653. The outlet benchmarks have since changed to read the current API.
-
-| Operation | Native | Binary | FreeDSx | SSH |
-|-----------|--------|--------|---------|-----|
-| Single device metric | 128 ms | 69 ms | 73 ms | 905 ms |
-| Device metrics (batch) | 1.26 s | 200 ms | 215 ms | N/A* |
-| Single outlet metric | 62 ms | 65 ms | 233 ms | 904 ms |
-| Outlet metrics (batch) | 1.09 s | 213 ms | 229 ms | N/A* |
-| All 24 outlets | 25.82 s | 7.07 s | 7.45 s | N/A* |
-| Full PDU status | 54.74 s | 16.64 s | 13.72 s | N/A* |
-
-*SSH uses an interactive shell which adds latency. It supports only a limited
-set of metrics (Power, Energy, ApparentPower, PowerFactor, Current, Name) and
-cannot retrieve full device/outlet status. Partial status objects use `-1` for
-missing power, peak power, apparent power, power factor, energy, current and
-power thresholds. A measured zero is preserved. Outlet readings require a success
-response from the CLI. If every requested metric fails, SSH throws `PduException`.
-
-**Recommendations:**
-- **Native**: Good for simple single-metric queries, requires `ext-snmp`
-- **Binary**: Best batch performance, requires `net-snmp` system package
-- **FreeDSx**: Best for full status dumps, pure PHP with no extension dependencies
-- **SSH**: Alternative when SNMP is unavailable, limited metrics support
-
-Run `bin/benchmark` to compare performance on your system. Use `--ssh` flag to
-include SSH in the comparison.
+With both backends installed, use `bin/benchmark` to compare real reads on an authorized PDU.
+Run `bin/benchmark --help` for options. To preview a telemetry plan offline, run
+`bin/benchmark-telemetry --dry-run --backend=freedsx --layout=bulk --size=12`.
 
 ### Device-Level Metrics
 

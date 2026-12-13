@@ -9,10 +9,7 @@ class NoSnmpClientAvailableException extends PduException
     public function __construct()
     {
         parent::__construct(
-            'No SNMP client available. Install one of: ' .
-            'net-snmp package (snmpget binary), ' .
-            'freedsx/snmp composer package, ' .
-            'or PHP snmp extension.'
+            'No SNMP client available. Install freedsx/snmp 0.5.3 or later via Composer or enable ext-snmp.'
         );
     }
 }

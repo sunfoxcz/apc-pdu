@@ -27,7 +27,6 @@
     },
     "suggest": {
         "ext-snmp": "Required for native SNMP protocol support",
-        "ext-ssh2": "Required for SSH protocol support",
         "freedsx/snmp": "Version 0.5.3 or later is required for the FreeDSx SNMP client"
     },
     "require-dev": {

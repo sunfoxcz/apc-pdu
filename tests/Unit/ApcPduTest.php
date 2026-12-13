@@ -67,7 +67,6 @@ class ApcPduTest extends TestCase
     }
 
     #[TestWith(['Native'])]
-    #[TestWith(['Binary'])]
     #[TestWith(['FreeDsx'])]
     public function testExplicitSnmpFactories(string $backend): void
     {
@@ -81,15 +80,6 @@ class ApcPduTest extends TestCase
             $this->assertSame('unused', $pdu->getHost());
             $this->assertSame(12, $pdu->getOutletsPerPdu());
         }
-    }
-
-    public function testFactorySshCreatesInstance(): void
-    {
-        $pdu = ApcPduFactory::ssh('192.168.1.100', 'apc', 'apc');
-
-        $this->assertInstanceOf(ApcPdu::class, $pdu);
-        $this->assertSame('192.168.1.100', $pdu->getHost());
-        $this->assertSame(24, $pdu->getOutletsPerPdu());
     }
 
     public function testGetDeviceDelegatesToProvider(): void

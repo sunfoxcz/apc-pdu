@@ -1,5 +1,8 @@
 # SNMPv3 backend benchmark on the APC AP8653
 
+Revision `e4e3721` recorded the telemetry results below. The current benchmark supports
+FreeDSx and Native. The Binary results are included for historical comparison.
+
 We wanted to poll all 24 outlets once a minute while keeping the number of requests low
 and reading the outlets close together in time. A fast poll is useful only if it covers
 every outlet. We compared SNMPv3 backends and batch sizes to find a way to meet all three goals.
@@ -113,3 +116,18 @@ php bin/benchmark-telemetry --live --backend=native --layout=rows --size=4 \
 The call budget limits transport calls. An in-flight request can finish after the time
 budget expires. Check the JSONL output for coverage and reset consistency before
 comparing timings. Exclude incomplete samples from totals that require all outlets.
+
+## Earlier SNMPv3 timings on the AP8653
+
+Revision `7323758` reported these results for the earlier version of `bin/benchmark`.
+The outlet reads have since changed. The SSH client supported only a subset of metrics,
+so it could not run the full status tests.
+
+| Operation | Native | Binary | FreeDSx | SSH |
+|-----------|--------|--------|---------|-----|
+| Single device metric | 128 ms | 69 ms | 73 ms | 905 ms |
+| Device metrics (batch) | 1.26 s | 200 ms | 215 ms | N/A |
+| Single outlet metric | 62 ms | 65 ms | 233 ms | 904 ms |
+| Outlet metrics (batch) | 1.09 s | 213 ms | 229 ms | N/A |
+| All 24 outlets | 25.82 s | 7.07 s | 7.45 s | N/A |
+| Full PDU status | 54.74 s | 16.64 s | 13.72 s | N/A |

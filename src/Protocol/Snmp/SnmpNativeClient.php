@@ -9,8 +9,7 @@ use Sunfox\ApcPdu\PduException;
 /**
  * SNMP client using PHP's native snmpget() and snmp3_get() functions.
  *
- * This client is portable and works without external binary dependencies,
- * but batch operations loop over OIDs calling single-get (slower).
+ * Batch reads issue one request per OID.
  */
 final class SnmpNativeClient implements SnmpWritableClientInterface
 {

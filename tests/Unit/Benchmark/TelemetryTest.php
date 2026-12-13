@@ -13,9 +13,10 @@ use FreeDSx\Snmp\Protocol\SnmpEncoder;
 use FreeDSx\Socket\Exception\ConnectionException as SocketConnectionException;
 use FreeDSx\Socket\Socket;
 use PHPUnit\Framework\TestCase;
+use Sunfox\ApcPdu\Benchmark\Application;
 use Sunfox\ApcPdu\Benchmark\BaselineClient;
 use Sunfox\ApcPdu\Benchmark\Batch;
-use Sunfox\ApcPdu\Benchmark\BinaryTransport;
+use Sunfox\ApcPdu\Benchmark\CliError;
 use Sunfox\ApcPdu\Benchmark\DatagramQueue;
 use Sunfox\ApcPdu\Benchmark\FreeDsxTransport;
 use Sunfox\ApcPdu\Benchmark\Plan;
@@ -290,14 +291,18 @@ final class TelemetryTest extends TestCase
         $queue->getMessage();
     }
 
-    public function testBinaryOutputKeepsDuplicatesAndDistinguishesSnmpExceptionsFromStrings(): void
+    public function testDryRunRejectsUnknownBackend(): void
     {
-        $reply = BinaryTransport::parse(
-            ".1.2.3 = Hex-STRING: 4E 6F 20\n 53 75 63 68 20 4F 62 6A 65 63 74\n"
-            . ".1.2.3 = INTEGER: 0\n.1.2.4 = No Such Object available on this agent at this OID\n",
-        );
-        self::assertSame(ReadStatus::Ok, $reply->status);
-        self::assertSame([['.1.2.3', 'No Such Object'], ['.1.2.3', 'INTEGER: 0'], ['.1.2.4', null]], $reply->bindings);
+        $this->expectException(CliError::class);
+        $this->expectExceptionMessage('Select a backend');
+        Application::run(['--dry-run', '--backend=unknown']);
+    }
+
+    public function testNativeBackendRejectsBulkLayout(): void
+    {
+        $this->expectException(CliError::class);
+        $this->expectExceptionMessage('The bulk layout requires FreeDSx.');
+        Application::run(['--dry-run', '--backend=native', '--layout=bulk']);
     }
 
     public function testDryRunWorksWithNoCredentialsOrNetworkingFunctions(): void
@@ -340,8 +345,6 @@ final class TelemetryTest extends TestCase
         self::assertSame(3, $plan['timeout_s']);
         self::assertSame(0, $plan['retries']);
         self::assertSame(7, $plan['planned_get']);
-        self::assertSame('usm-privacy', ReadStatus::securityDetail('snmpget: Decryption error'));
-        self::assertSame('usm-time-window', ReadStatus::securityDetail('not in time window'));
     }
 
     /** @param (Closure(Batch): Reply)|null $read @return array<string, mixed> */

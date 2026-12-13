@@ -1,13 +1,13 @@
 # APC PDU library
 
-`sunfoxcz/apc-pdu` supports APC AP8XXX rack PDUs over SNMPv1, SNMPv3 and SSH.
+`sunfoxcz/apc-pdu` supports APC AP8XXX rack PDUs over SNMPv1 and SNMPv3.
 The reference device is an AP8653 with 24 outlets (21 C13 and 3 C19), rPDU firmware 7.1.4 and APC OS 7.1.2.
 
 ## Development
 
 - Keep compatibility with PHP 8.2 and later. Use strict types, PSR-12 and PHPStan level 5.
 - Composer maps `Sunfox\ApcPdu\` to `src/`. Keep public API examples in [README.md](README.md) in sync with changes.
-- Keep the SNMP backends optional. Automatic selection tries Net-SNMP binaries, FreeDSx, then the native PHP extension.
+- Keep the SNMP backends optional. Automatic selection tries FreeDSx, then the native PHP extension.
   FreeDSx requires `freedsx/snmp` 0.5.3 or later.
 - Use `master` for the main branch. Explain the reason for behavior changes in commits.
 
@@ -28,7 +28,7 @@ Docker alternatives are `docker compose run --rm unit`, `docker compose run --rm
 
 ## API and protocols
 
-- Create clients with `ApcPduFactory::snmpV1()`, `snmpV3()` or `ssh()`. Select an explicit backend such as
+- Create clients with `ApcPduFactory::snmpV1()` or `snmpV3()`. Select an explicit backend such as
   `snmpV3FreeDsx()` when reproducing a client-specific issue.
 - Keep device operations in `ApcPdu` and outlet operations in `ApcPduOutlet`. Use `DeviceMetric` and `OutletMetric`
   for public metrics. Protocol adapters live under `src/Protocol/`. Report protocol failures as `PduException`.
@@ -69,5 +69,5 @@ For an authorized live check, review the target and operations first. Keep crede
 On the reference AP8653, use specific SNMP GETs for diagnosis. Subtree walks have been unreliable.
 The tested SNMPv3 profile uses SHA authentication and AES privacy.
 
-`docker compose run --rm integration` runs the hardware suite. SSH integration tests are disabled by default
-because `ext-ssh2` can crash during cleanup. `bin/benchmark` also performs real reads.
+`docker compose run --rm integration` runs the hardware suite. Both `bin/benchmark` and
+`bin/benchmark-telemetry --live` perform real reads.

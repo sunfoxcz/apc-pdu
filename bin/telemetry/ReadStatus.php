@@ -26,17 +26,4 @@ enum ReadStatus: string
             default => self::Error,
         };
     }
-
-    public static function securityDetail(string $message): string
-    {
-        return match (true) {
-            preg_match('/time window|not in time/i', $message) === 1 => 'usm-time-window',
-            preg_match('/unknown user|unknown security name/i', $message) === 1 => 'usm-unknown-user',
-            preg_match('/unknown engine/i', $message) === 1 => 'usm-unknown-engine',
-            preg_match('/decryp|encrypt/i', $message) === 1 => 'usm-privacy',
-            preg_match('/authoriz/i', $message) === 1 => 'snmp-authorization',
-            preg_match('/digest|authenticat|password/i', $message) === 1 => 'usm-authentication',
-            default => 'snmp-security-other',
-        };
-    }
 }

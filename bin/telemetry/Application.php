@@ -31,21 +31,18 @@ final class Application
         $layout = (string) ($options['layout'] ?? 'rows');
         $profile = (string) ($options['profile'] ?? ($layout === 'baseline' ? 'snapshot' : 'telemetry'));
         $backend = (string) ($options['backend'] ?? '');
-        if (
-            ($live || $backend !== '')
-            && !in_array($backend, ['freedsx', 'native', 'binary'], true)
-        ) {
+        if (($live || $backend !== '') && !in_array($backend, ['freedsx', 'native'], true)) {
             throw new CliError('Select a backend with --backend. See --help for available options.');
         }
         if ($layout === 'bulk' && $backend === 'native') {
-            throw new CliError('The bulk layout requires FreeDSx or Binary.');
+            throw new CliError('The bulk layout requires FreeDSx.');
         }
         if ($live && $layout === 'bulk' && !isset($options['allow-bulk'])) {
             throw new CliError('GETBULK requires separate approval and the --allow-bulk flag.');
         }
         $nativeBaseline = $backend === 'native' && $layout === 'baseline';
         $warm = isset($options['warm']);
-        if ($warm && !($backend === 'freedsx' || ($backend === 'native' && !$nativeBaseline))) {
+        if ($warm && ($backend === '' || $nativeBaseline)) {
             throw new CliError('Use --warm with FreeDSx or with Native in batch mode.');
         }
 
@@ -113,7 +110,6 @@ final class Application
         $description['php'] = PHP_VERSION;
         $description['ext_snmp'] = phpversion('snmp') ?: null;
         $description['native_net_snmp'] = self::nativeVersion();
-        $description['binary_net_snmp'] = $backend === 'binary' ? self::binaryVersion() : null;
         $hasFreeDsx = class_exists(InstalledVersions::class) && InstalledVersions::isInstalled('freedsx/snmp');
         $description['freedsx_snmp'] = $hasFreeDsx ? InstalledVersions::getPrettyVersion('freedsx/snmp') : null;
         $description['call_budget'] = $budget;
@@ -141,23 +137,16 @@ final class Application
                     $transport = match ($backend) {
                         'native' => new NativeTransport($credentials, $retries, $maxOids, $nativeBaseline, $timeout),
                         'freedsx' => FreeDsxTransport::create($credentials, $timeout),
-                        default => new BinaryTransport($credentials, $retries, $layout === 'bulk', $timeout),
                     };
                 }
-                try {
-                    $sample = $runner->run(
-                        $plan,
-                        isset($options['repair']),
-                        $repairSize,
-                        $started,
-                        $startedAt,
-                        $baseline,
-                    );
-                } finally {
-                    if ($transport instanceof BinaryTransport) {
-                        $transport->close();
-                    }
-                }
+                $sample = $runner->run(
+                    $plan,
+                    isset($options['repair']),
+                    $repairSize,
+                    $started,
+                    $startedAt,
+                    $baseline,
+                );
                 $sample = ['run' => $run, 'phase' => $phase] + $sample;
                 self::output($sample);
                 $samples[] = array_intersect_key($sample, array_flip([
@@ -211,28 +200,6 @@ final class Application
         phpinfo(INFO_MODULES);
         $info = (string) ob_get_clean();
         return preg_match('/^\s*NET-SNMP Version => ([\w.\-]+)\s*$/mi', $info, $match) === 1 ? $match[1] : null;
-    }
-
-    private static function binaryVersion(): ?string
-    {
-        $command = BinaryTransport::executable('snmpget');
-        if ($command === null) {
-            return null;
-        }
-        $process = proc_open(
-            [$command, '--version'],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
-            $pipes,
-            null,
-            ['SNMPCONFPATH' => '/dev/null', 'LC_ALL' => 'C'],
-        );
-        if (!is_resource($process)) {
-            return null;
-        }
-        $version = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        proc_close($process);
-        return preg_match('/^NET-SNMP version: ([\w.\-]+)/m', $version, $match) === 1 ? $match[1] : null;
     }
 
     /** @param list<string> $args @return array<string, string|true> */
@@ -291,7 +258,7 @@ without contacting a PDU.
   --layout=rows|columns|single|probe|baseline|bulk    Defaults to rows
   --size=1..24          Outlets per batch or GETBULK max-repetitions (default 4)
   --bulk-columns=1|2|4  Columns per GETBULK request (default 4)
-  --backend=freedsx|native|binary
+  --backend=freedsx|native
   --max-oids=1..330     OIDs per Native GET in batch mode (default 24)
 
 Once the target and workload are approved, use --live with --backend,
