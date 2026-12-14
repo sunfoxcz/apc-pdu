@@ -1,15 +1,28 @@
 # Outlet indexing in mixed NPS groups
 
-The library supports homogeneous Network Port Sharing (NPS) groups. **Avoid outlet writes in
-mixed groups.** Even when all PDUs have the same total outlet count, their switched or metered
-outlet counts can differ. How AP8XXX firmware assigns table indexes in that case remains
-unverified on hardware.
+The library supports homogeneous Network Port Sharing (NPS) groups. **Avoid outlet reads and
+writes in mixed groups.** How AP8XXX firmware assigns table indexes when total, switched or
+metered outlet counts differ remains unverified on hardware.
 
 ## Why the index matters
 
 For a [homogeneous group](APC_PDU_AP8XXX_OID_Reference.md#network-port-sharing-nps), the library
 calculates the SNMP index as `(pduIndex - 1) × outletsPerPdu + outletNumber`. It uses the total
 outlet count of the selected PDU. With 24 outlets per PDU, outlet 5 on row 2 has index 29.
+
+### Different total outlet counts
+
+Suppose row 1 has 12 outlets and row 2 has 24, all metered. For outlet 5 on row 2, the
+library calculates `24 + 5 = 29`. If the firmware numbers entries consecutively across
+PDUs, the index would be `12 + 5 = 17` and index 29 would identify outlet 17 on row 2.
+Under that assumption a power reading could look valid while belonging to another outlet.
+
+Once the same SNMP provider has seen both totals, `$pdu->outlet(5)->setName('Server')` on
+row 2 throws `InvalidResponseException` before sending a SET. On the same row,
+`$pdu->outlet(5)->getPower()` still requests index 29. Selecting row 2 alone does not fetch
+the count on row 1. Device-level readings such as `$pdu->getPower()` use the PDU row directly.
+
+### Equal totals with different switched or metered counts
 
 Consider a **simulated** group with 24 outlets per PDU, 12 switched outlets on row 1 and
 24 on row 2. The count alone cannot identify which outlets on row 1 support switching.
@@ -43,7 +56,8 @@ Use individual GETs with read-only access. No SET, reset or subtree walk is need
 1. Record each model, firmware version, NPS row and Display ID. For each device row `r`,
    read the module ID and the total, switched and metered counts below.
 2. For each candidate index `i`, read both the module ID and outlet number in the table
-   under investigation. In the simulated switching example the candidates are 17 and 29.
+   under investigation. Check indexes 17 and 29 in metered status for the power example
+   and in switched control for the switching example.
    For metered configuration, derive the candidates from the metered counts separately.
 3. Compare the returned pair with the target PDU's Display ID and local outlet number.
    Record the exact OIDs and results, including missing entries. A missing response alone
@@ -56,5 +70,6 @@ explains how the module ID identifies the PDU. Its Display ID can differ from it
 | Table | Module ID | Other columns |
 | --- | --- | --- |
 | Device properties | `.4.2.1.2.r` | Total `.4.2.1.4.r`, switched `.4.2.1.5.r`, metered `.4.2.1.6.r` |
+| Metered status | `.9.4.3.1.2.i` | Outlet number `.9.4.3.1.4.i` |
 | Switched control | `.9.2.4.1.2.i` | Outlet number `.9.2.4.1.4.i` |
 | Metered configuration | `.9.4.1.1.2.i` | Outlet number `.9.4.1.1.4.i` |
