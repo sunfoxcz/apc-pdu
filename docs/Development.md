@@ -20,7 +20,9 @@ php bin/benchmark-telemetry --dry-run --warm
 ```
 
 PHP 8.2 through 8.6 run in Docker Compose and CI. The default suite needs no credentials.
-Use `docker compose run --rm unit` for 8.2. Set `PHP_VERSION` for another version.
+Compose uses the prebuilt `sunfoxcz/php` CLI images with Composer included.
+Use `docker compose run --rm unit` for 8.2 or `PHP_VERSION=8.6 docker compose run --rm unit`
+for 8.6. Each unit run installs dependencies in a temporary workspace and reuses the Composer cache.
 Keep the matrix and CI versions aligned. Use strict types, PSR-12 and PHPStan level 5.
 
 The [OID reference](APC_PDU_AP8XXX_OID_Reference.md) and [PowerNet MIB](powernet461.mib)

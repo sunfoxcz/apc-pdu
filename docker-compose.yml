@@ -1,22 +1,13 @@
 x-php: &php
-  image: apc-pdu-php:${PHP_VERSION:-8.2}
-  pull_policy: never
-  build:
-    dockerfile_inline: |
-      FROM php:${PHP_VERSION:-8.2}-cli
-      RUN apt-get update \
-          && apt-get install -y --no-install-recommends libonig-dev unzip git \
-          && if ! php -m | grep -qx mbstring; then docker-php-ext-install -j4 mbstring; fi \
-          && rm -rf /var/lib/apt/lists/*
-      COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-      WORKDIR /app
-      RUN chmod 1777 /app && mkdir -m 1777 /tmp/composer-cache
+  image: sunfoxcz/php:${PHP_VERSION:-8.2}-cli
+  working_dir: /app
   user: "${UID:-1000}:${GID:-1000}"
   environment:
-    COMPOSER_CACHE_DIR: /tmp/composer-cache
+    COMPOSER_HOME: /tmp/composer
+    COMPOSER_CACHE_DIR: /var/tmp
   volumes:
     - .:/app
-    - composer-cache:/tmp/composer-cache
+    - composer-cache:/var/tmp
   entrypoint:
     - /bin/sh
     - -c
@@ -43,6 +34,8 @@ services:
   unit:
     <<: *php
     # Resolve dependencies for this PHP version without touching the host's vendor or lock file.
+    tmpfs:
+      - /app:exec,mode=1777
     volumes:
       - ./composer.json:/app/composer.json:ro
       - ./phpunit.xml:/app/phpunit.xml:ro
@@ -51,7 +44,7 @@ services:
       - ./src:/app/src:ro
       - ./tests:/app/tests:ro
       - ./tools:/app/tools:ro
-      - composer-cache:/tmp/composer-cache
+      - composer-cache:/var/tmp
     command: vendor/bin/phpunit --testsuite Unit --fail-on-skipped
 
   integration:
