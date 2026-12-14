@@ -6,6 +6,7 @@ namespace Sunfox\ApcPdu\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use Sunfox\ApcPdu\ApcPdu;
 use Sunfox\ApcPdu\ApcPduFactory;
 use Sunfox\ApcPdu\ApcPduOutlet;
@@ -66,15 +67,45 @@ class ApcPduTest extends TestCase
         $this->assertSame(48, $pdu->getOutletsPerPdu());
     }
 
+    #[TestWith([''])]
     #[TestWith(['Native'])]
     #[TestWith(['FreeDsx'])]
-    public function testExplicitSnmpFactories(string $backend): void
+    public function testSnmpFactoryNamedArgumentsAndDefaults(string $backend): void
     {
         $v1 = 'snmpV1' . $backend;
         $v3 = 'snmpV3' . $backend;
+        $common = ['outletsPerPdu' => 24, 'timeout' => 1_000_000, 'retries' => 3];
+        $signatures = [
+            $v1 => ['host' => 'required', 'community' => 'public', ...$common],
+            $v3 => [
+                'host' => 'required',
+                'username' => 'required',
+                'authPassphrase' => 'required',
+                'privPassphrase' => '',
+                'authProtocol' => 'SHA',
+                'privProtocol' => 'AES',
+                ...$common,
+            ],
+        ];
+        foreach ($signatures as $method => $expected) {
+            $parameters = (new ReflectionMethod(ApcPduFactory::class, $method))->getParameters();
+            $actual = [];
+            foreach ($parameters as $parameter) {
+                $actual[$parameter->getName()] = $parameter->isOptional() ? $parameter->getDefaultValue() : 'required';
+            }
+            $this->assertSame($expected, $actual, $method);
+        }
+
         $clients = [
-            ApcPduFactory::$v1('unused', outletsPerPdu: 12),
-            ApcPduFactory::$v3('unused', 'user', 'auth', outletsPerPdu: 12),
+            ApcPduFactory::$v1(retries: 0, host: 'unused', outletsPerPdu: 12, community: 'public'),
+            ApcPduFactory::$v3(
+                timeout: 3_000_000,
+                username: 'user',
+                host: 'unused',
+                outletsPerPdu: 12,
+                authPassphrase: 'auth',
+                privPassphrase: 'priv',
+            ),
         ];
         foreach ($clients as $pdu) {
             $this->assertSame('unused', $pdu->getHost());
@@ -205,6 +236,92 @@ class ApcPduTest extends TestCase
         $this->assertArrayHasKey(2, $outlets);
         $this->assertInstanceOf(ApcPduOutlet::class, $outlets[1]);
         $this->assertInstanceOf(ApcPduOutlet::class, $outlets[2]);
+    }
+
+    public function testSelectingAndIteratingOutletsDoesNotReadOrWrite(): void
+    {
+        $provider = $this->createMock(WritableProtocolProviderInterface::class);
+        $provider->method('getOutletsPerPdu')->willReturn(12);
+        $provider->method('isWritable')->willReturn(true);
+        $provider->expects($this->never())
+            ->method($this->matchesRegularExpression('/^(get(Device|Outlet)Metric|set|reset)/'));
+
+        $pdu = new ApcPdu($provider);
+        $this->assertTrue($pdu->isWritable());
+        $this->assertSame(5, $pdu->getOutlet(5, 2)->getOutletNumber());
+        $outlets = $pdu->getAllOutlets(2);
+        $this->assertSame(range(1, 12), array_keys($outlets));
+        foreach ($outlets as $number => $outlet) {
+            $this->assertSame(2, $outlet->getPduIndex());
+            $this->assertSame($number, $outlet->getOutletNumber());
+            $this->assertTrue($outlet->isWritable());
+        }
+    }
+
+    public function testRepeatedReadsReturnFreshValuesAndPreserveEarlierStatuses(): void
+    {
+        $provider = $this->createMock(WritableProtocolProviderInterface::class);
+        $provider->method('isWritable')->willReturn(true);
+        $provider->expects($this->exactly(3))->method('getDeviceMetricsBatch')->with(2)
+            ->willReturn(['energy' => 123.4], ['energy' => 123.5], ['energy' => 0.0]);
+        $provider->expects($this->exactly(3))->method('getOutletMetricsBatch')->with(2, 5)
+            ->willReturn(['name' => 'Server'], ['name' => 'Router'], ['name' => 'Switch']);
+        $provider->expects($this->exactly(2))->method('getDeviceMetric')->with(DeviceMetric::Power, 2)
+            ->willReturn(100.0, 120.0);
+        $provider->expects($this->exactly(2))->method('getOutletMetric')->with(OutletMetric::Power, 2, 5)
+            ->willReturn(10.0, 20.0);
+        $provider->expects($this->once())->method('resetDeviceEnergy')->with(2);
+        $provider->expects($this->once())->method('setOutletName')->with(2, 5, 'Switch');
+
+        $pdu = new ApcPdu($provider);
+        $outlet = $pdu->getOutlet(5, 2);
+        $deviceStatus = $pdu->getDeviceStatus(2);
+        $outletStatus = $outlet->getStatus();
+        $this->assertSame(123.5, $pdu->getDeviceStatus(2)->energyKwh);
+        $this->assertSame('Router', $outlet->getStatus()->name);
+        $this->assertSame(100.0, $pdu->getDevice(DeviceMetric::Power, 2));
+        $this->assertSame(120.0, $pdu->getDevice(DeviceMetric::Power, 2));
+        $this->assertSame(10.0, $outlet->getPower());
+        $this->assertSame(20.0, $outlet->getPower());
+
+        $pdu->resetDeviceEnergy(2);
+        $outlet->setName('Switch');
+        $this->assertSame(0.0, $pdu->getDeviceStatus(2)->energyKwh);
+        $this->assertSame('Switch', $outlet->getStatus()->name);
+        $this->assertSame(123.4, $deviceStatus->energyKwh);
+        $this->assertSame('Server', $outletStatus->name);
+    }
+
+    public function testFullStatusContinuesAfterOutletFailureAndStopsAtFirstDeviceFailure(): void
+    {
+        $reads = [];
+        $provider = $this->createMock(ProtocolProviderInterface::class);
+        $provider->method('getOutletsPerPdu')->willReturn(2);
+        $provider->method('getDeviceMetricsBatch')
+            ->willReturnCallback(static function (int $row) use (&$reads): array {
+                $reads[] = [$row];
+                if ($row === 3) {
+                    throw new PduException('Device unavailable');
+                }
+                return ['pdu_index' => 40 + $row, 'outlet_count' => 24];
+            });
+        $provider->method('getOutletMetricsBatch')
+            ->willReturnCallback(static function (int $row, int $number) use (&$reads): array {
+                $reads[] = [$row, $number];
+                if ($row === 1 && $number === 1) {
+                    throw new PduException('Outlet unavailable');
+                }
+                return ['index' => $number + 10];
+            });
+
+        $status = (new ApcPdu($provider))->getFullStatus();
+        $this->assertSame([[1], [1, 1], [1, 2], [2], [2, 1], [2, 2], [3]], $reads);
+        $this->assertSame([1, 2], array_keys($status));
+        $this->assertSame([2], array_keys($status[1]->outlets));
+        $this->assertSame(12, $status[1]->outlets[2]->index);
+        $this->assertSame(2, $status[2]->pduIndex);
+        $this->assertSame(42, $status[2]->device->pduIndex);
+        $this->assertSame([1, 2], array_keys($status[2]->outlets));
     }
 
     public function testGetPduInfoReturnsDto(): void
