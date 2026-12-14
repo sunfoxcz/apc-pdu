@@ -4,6 +4,9 @@ Use an account authorized for the specific change. `supportsWriting` on the PDU 
 outlet reports whether the adapter implements writes. It does not check account permissions.
 No test write is sent. Every operation below sends at most one SET.
 
+Before writing to an outlet in a Network Port Sharing group, verify that the PDUs have matching
+total, switched and metered outlet counts. [Mixed NPS groups](NpsOutletIndexing.md) are unsupported.
+
 ```php
 use Sunfox\ApcPdu\WriteUnconfirmedException;
 

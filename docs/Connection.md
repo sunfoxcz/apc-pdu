@@ -67,8 +67,8 @@ again. Measurements always come from fresh requests.
 `outlets()` returns handles keyed from 1 through the outlet count. For a homogeneous chain of
 24-outlet PDUs, local outlet 5 on PDU 2 has SNMP index 29. Mixed chains are unsupported.
 One device's counts cannot verify other rows. A zero switched count establishes that switching
-is unsupported. Unknown or partially populated tables can leave the mapping ambiguous. The
-library refuses operations requiring ambiguous addresses.
+is unsupported. See [outlet indexing in mixed NPS groups](NpsOutletIndexing.md) for the limits
+of the address checks and a read-only verification procedure.
 
 Use a new instance after a topology change or replacement. If a read reveals a changed outlet count
 or `getInventory()` finds an unexpected outlet number, `InventoryMismatchException` reports
