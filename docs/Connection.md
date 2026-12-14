@@ -70,9 +70,14 @@ One device's counts cannot verify other rows. A zero switched count establishes 
 is unsupported. Unknown or partially populated tables can leave the mapping ambiguous. The
 library refuses operations requiring ambiguous addresses.
 
-Use a new instance after a topology change or replacement. If a later read reveals a changed count,
-`InventoryMismatchException` reports `expected` and `actual`. The old instance and its handles
-reject further reads and writes. `getOutletCount()` reads the live count without updating the cache.
-Telemetry avoids a count GET on each poll.
+Use a new instance after a topology change or replacement. If a read reveals a changed outlet count
+or `getInventory()` finds an unexpected outlet number, `InventoryMismatchException` reports
+`expected` and `actual`. For a number mismatch, `outletNumber` identifies the affected position.
+The instance and all its outlet handles reject further reads and writes, including partial telemetry
+and resets, before sending any request. Verify the wiring and select the row again with
+`$client->pdu($index)` to start fresh.
+
+`getOutletCount()` reads the live count without updating the cache. Telemetry avoids a count GET
+on each poll.
 
 For hardware-free applications, [implement a provider](Development.md#custom-providers).

@@ -255,8 +255,8 @@ final class Series
             }
             $this->device[$metric->value] = $value;
         } else {
-            if ($batch->operation === 'inventory' && $metric === OutletMetric::ReportedNumber && $number !== $value) {
-                throw new InventoryMismatchException($batch->pduIndex, $number, $value, $number);
+            if ($batch->operation === 'inventory' && $metric === OutletMetric::ReportedNumber) {
+                $this->context->checkReportedNumber($number, $value);
             }
             if (is_string($value)) {
                 $this->lengths[$metric->value] = max($this->lengths[$metric->value] ?? 0, strlen($value));

@@ -6,10 +6,14 @@ namespace Sunfox\ApcPdu\Tests\Unit\Protocol\Snmp;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Sunfox\ApcPdu\ApcPduClient;
 use Sunfox\ApcPdu\DeviceMetric as D;
 use Sunfox\ApcPdu\InvalidResponseException;
+use Sunfox\ApcPdu\InventoryMismatchException;
 use Sunfox\ApcPdu\OutletMetric as O;
 use Sunfox\ApcPdu\PowerState;
+use Sunfox\ApcPdu\Protocol\ReadOptions;
+use Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider;
 use Sunfox\ApcPdu\Protocol\TooBigException;
 use Sunfox\ApcPdu\TimeoutException;
 use Sunfox\ApcPdu\WriteRejectedException;
@@ -56,6 +60,49 @@ final class RequestTest extends TestCase
         self::assertSame([], $transport->calls[0]['roots']);
         self::assertContains(SimulatedTransport::BASE . '4.3.1.15.2', $transport->calls[0]['oids']);
         self::assertContains(SimulatedTransport::BASE . '9.2.3.1.5.30', $transport->calls[0]['oids']);
+    }
+
+    public function testInventoryNumberMismatchBlocksFurtherRequestsOnThatInstance(): void
+    {
+        $transport = new SimulatedTransport();
+        $transport->overrides['9.4.3.1.4.1'] = 9;
+        $client = ApcPduClient::fromProvider(new SnmpProvider('test.invalid', $transport, new ReadOptions()));
+        $pdu = $client->pdu();
+        $existing = $pdu->outlet(1);
+        try {
+            $pdu->getInventory();
+            self::fail('Expected an inventory mismatch.');
+        } catch (InventoryMismatchException $initial) {
+            self::assertSame(1, $initial->outletNumber);
+            self::assertSame(1, $initial->expected);
+            self::assertSame(9, $initial->actual);
+        }
+
+        $transport->clear();
+        $new = $pdu->outlet(2);
+        $operations = [
+            fn() => $existing->setName('Server'),
+            $new->turnOff(...),
+            $pdu->resetEnergy(...),
+            $existing->getStatus(...),
+            $new->getPower(...),
+            $pdu->getPower(...),
+            $pdu->getCapabilities(...),
+            fn() => $pdu->getTelemetry(allowPartial: true),
+        ];
+        foreach ($operations as $operation) {
+            try {
+                $operation();
+                self::fail('Expected the invalidated PDU to reject the operation.');
+            } catch (InventoryMismatchException $error) {
+                self::assertSame($initial, $error);
+            }
+        }
+        self::assertSame([], $transport->calls);
+        self::assertSame([], $transport->writes);
+
+        $transport->overrides = [];
+        self::assertSame(1, $client->pdu()->getInventory()->outlets[1]->reportedNumber);
     }
 
     public function testIdentityInventorySnapshotAndUnits(): void

@@ -61,6 +61,14 @@ final class DeviceContext
         }
     }
 
+    public function checkReportedNumber(int $number, ?int $actual): void
+    {
+        if ($number !== $actual) {
+            $this->mismatch = new InventoryMismatchException($this->index, $number, $actual, $number);
+            throw $this->mismatch;
+        }
+    }
+
     public function loaded(): bool
     {
         return $this->cached !== null;

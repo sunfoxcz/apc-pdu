@@ -86,7 +86,8 @@ marker yields `null` without an error. A known unsupported operation throws on e
 selection and is listed in `unsupportedMetrics` in an aggregate. Never infer off from a missing state.
 An invalid selection raises `InvalidArgumentException`. Missing responses, access denials and
 timeouts raise [typed protocol errors](Metrics.md#handle-failures) in strict reads.
-Discard a PDU and its handles on count mismatch and reselect the row.
+If the outlet count changes or inventory reports an unexpected outlet number, discard the PDU
+and its handles and reselect the row.
 
 No SET is retried. After `WriteUnconfirmedException`, verify the state, configuration,
 counter or last reset time before considering another attempt. See [write handling](Control.md).
