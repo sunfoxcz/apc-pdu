@@ -4,19 +4,33 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Protocol\Snmp;
 
+use InvalidArgumentException;
 use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\OutletMetric;
-use Sunfox\ApcPdu\PduException;
-use Sunfox\ApcPdu\PduOutletMetric;
+use Sunfox\ApcPdu\Protocol\Property;
 use Sunfox\ApcPdu\Protocol\Snmp\Mib\Rpdu2Oid;
 
 final class ApcAp8xxxOidMap
 {
+    public function propertyOid(Property $metric, int $pduIndex): string
+    {
+        $oid = match ($metric) {
+            Property::ModelNumber => Rpdu2Oid::IdentModelNumber,
+            Property::FirmwareRevision => Rpdu2Oid::IdentFirmwareRev,
+            Property::SerialNumber => Rpdu2Oid::IdentSerialNumber,
+            Property::NmcSerialNumber => Rpdu2Oid::IdentNMCSerialNumber,
+            Property::MeteredOutletCount => Rpdu2Oid::DevicePropertiesNumMeteredOutlets,
+            Property::SwitchedOutletCount => Rpdu2Oid::DevicePropertiesNumSwitchedOutlets,
+        };
+
+        return self::deviceRow($oid, $pduIndex);
+    }
+
     public function deviceOid(DeviceMetric $metric, int $pduIndex): string
     {
         $oid = match ($metric) {
-            DeviceMetric::ModuleIndex => Rpdu2Oid::DeviceStatusIndex,
-            DeviceMetric::PduIndex => Rpdu2Oid::DeviceStatusModule,
+            DeviceMetric::RowIndex => Rpdu2Oid::DeviceStatusIndex,
+            DeviceMetric::ModuleId => Rpdu2Oid::DeviceStatusModule,
             DeviceMetric::Name => Rpdu2Oid::DeviceStatusName,
             DeviceMetric::LoadStatus => Rpdu2Oid::DeviceStatusLoadState,
             DeviceMetric::Power => Rpdu2Oid::DeviceStatusPower,
@@ -31,7 +45,7 @@ final class ApcAp8xxxOidMap
             DeviceMetric::PhaseCount => Rpdu2Oid::DevicePropertiesNumPhases,
             DeviceMetric::LowLoadThreshold => Rpdu2Oid::DeviceConfigLowLoadPowerThreshold,
             DeviceMetric::NearOverloadThreshold => Rpdu2Oid::DeviceConfigNearOverloadPowerThreshold,
-            DeviceMetric::OverloadRestriction => Rpdu2Oid::DeviceConfigOverloadPowerThreshold,
+            DeviceMetric::OverloadThreshold => Rpdu2Oid::DeviceConfigOverloadPowerThreshold,
         };
 
         return self::deviceRow($oid, $pduIndex);
@@ -62,15 +76,13 @@ final class ApcAp8xxxOidMap
         return Rpdu2Oid::OutletSwitchedControlCommand->value . '.' . $snmpIndex;
     }
 
-    public function outletOid(PduOutletMetric $metric, int $snmpIndex, int $pduIndex = 1): string
+    public function outletOid(OutletMetric $metric, int $snmpIndex, int $pduIndex = 1): string
     {
-        $outletMetric = OutletMetric::tryFrom($metric->value())
-            ?? throw new PduException('Unknown outlet metric: ' . $metric->value());
-        $oid = match ($outletMetric) {
-            OutletMetric::ModuleIndex => Rpdu2Oid::OutletMeteredStatusIndex,
-            OutletMetric::PduIndex => Rpdu2Oid::OutletMeteredStatusModule,
+        $oid = match ($metric) {
+            OutletMetric::RowIndex => Rpdu2Oid::OutletMeteredStatusIndex,
+            OutletMetric::ModuleId => Rpdu2Oid::OutletMeteredStatusModule,
             OutletMetric::Name => Rpdu2Oid::OutletMeteredStatusName,
-            OutletMetric::Index => Rpdu2Oid::OutletMeteredStatusNumber,
+            OutletMetric::ReportedNumber => Rpdu2Oid::OutletMeteredStatusNumber,
             OutletMetric::State => Rpdu2Oid::OutletSwitchedStatusState,
             OutletMetric::Current => Rpdu2Oid::OutletMeteredStatusCurrent,
             OutletMetric::Power => Rpdu2Oid::OutletMeteredStatusPower,
@@ -80,6 +92,9 @@ final class ApcAp8xxxOidMap
             OutletMetric::Energy => Rpdu2Oid::OutletMeteredStatusEnergy,
             OutletMetric::EnergyStartTime => Rpdu2Oid::DeviceStatusOutletsEnergyStartTime,
             OutletMetric::OutletType => Rpdu2Oid::OutletMeteredStatusReceptacleType,
+            OutletMetric::LowLoadThreshold => Rpdu2Oid::OutletMeteredConfigLowLoadCurrentThreshold,
+            OutletMetric::NearOverloadThreshold => Rpdu2Oid::OutletMeteredConfigNearOverloadCurrentThreshold,
+            OutletMetric::OverloadThreshold => Rpdu2Oid::OutletMeteredConfigOverloadCurrentThreshold,
             OutletMetric::ExternalLink => Rpdu2Oid::OutletMeteredStatusExternalLink,
         };
 
@@ -120,7 +135,7 @@ final class ApcAp8xxxOidMap
     {
         self::validatePduIndex($pduIndex);
         if ($outletNumber < 1 || $outletNumber > $outletsPerPdu) {
-            throw new PduException("Outlet number must be between 1 and {$outletsPerPdu}");
+            throw new InvalidArgumentException("Outlet number must be between 1 and {$outletsPerPdu}");
         }
 
         return (($pduIndex - 1) * $outletsPerPdu) + $outletNumber;
@@ -136,7 +151,7 @@ final class ApcAp8xxxOidMap
     private static function validatePduIndex(int $pduIndex): void
     {
         if ($pduIndex < 1 || $pduIndex > 4) {
-            throw new PduException('PDU index must be between 1 and 4');
+            throw new InvalidArgumentException('PDU index must be between 1 and 4');
         }
     }
 
@@ -150,10 +165,10 @@ final class ApcAp8xxxOidMap
         };
     }
 
-    public function getOutletDivisor(PduOutletMetric $metric): float
+    public function getOutletDivisor(OutletMetric $metric): float
     {
-        return match ($metric->value()) {
-            OutletMetric::Current->value, OutletMetric::Energy->value => 10.0,
+        return match ($metric) {
+            OutletMetric::Current, OutletMetric::Energy => 10.0,
             default => 1.0,
         };
     }

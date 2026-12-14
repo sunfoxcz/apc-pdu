@@ -7,12 +7,12 @@ namespace Sunfox\ApcPdu;
 /**
  * Outlet metrics (common for all PDUs)
  */
-enum OutletMetric: string implements PduOutletMetric
+enum OutletMetric: string
 {
-    case ModuleIndex = 'module_index';
-    case PduIndex = 'pdu_index';
+    case RowIndex = 'row_index';
+    case ModuleId = 'module_id';
     case Name = 'name';
-    case Index = 'index';
+    case ReportedNumber = 'reported_number';
     case State = 'state';
     case Current = 'current';
     case Power = 'power';
@@ -24,24 +24,26 @@ enum OutletMetric: string implements PduOutletMetric
     case OutletType = 'outlet_type';
     case ExternalLink = 'external_link';
 
-    public function value(): string
-    {
-        return $this->value;
-    }
+    case LowLoadThreshold = 'low_load_threshold';
+    case NearOverloadThreshold = 'near_overload_threshold';
+    case OverloadThreshold = 'overload_threshold';
 
     public function unit(): string
     {
         return match ($this) {
-            self::ModuleIndex,
-            self::PduIndex,
+            self::RowIndex,
+            self::ModuleId,
             self::Name,
-            self::Index,
+            self::ReportedNumber,
             self::State,
             self::PeakPowerTimestamp,
             self::PeakPowerStartTime,
             self::EnergyStartTime,
             self::OutletType,
             self::ExternalLink => '',
+            self::LowLoadThreshold,
+            self::NearOverloadThreshold,
+            self::OverloadThreshold => 'W',
             self::Current => 'A',
             self::Power,
             self::PeakPower => 'W',
@@ -70,9 +72,12 @@ enum OutletMetric: string implements PduOutletMetric
     public function isInteger(): bool
     {
         return match ($this) {
-            self::ModuleIndex,
-            self::PduIndex,
-            self::Index,
+            self::RowIndex,
+            self::ModuleId,
+            self::ReportedNumber,
+            self::LowLoadThreshold,
+            self::NearOverloadThreshold,
+            self::OverloadThreshold,
             self::State => true,
             default => false,
         };

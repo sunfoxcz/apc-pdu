@@ -5,243 +5,223 @@ declare(strict_types=1);
 namespace Sunfox\ApcPdu;
 
 use Sunfox\ApcPdu\Dto\DeviceStatus;
-use Sunfox\ApcPdu\Dto\PduInfo;
+use Sunfox\ApcPdu\Dto\PduCapabilities;
+use Sunfox\ApcPdu\Dto\PduIdentity;
+use Sunfox\ApcPdu\Dto\PduInventory;
+use Sunfox\ApcPdu\Dto\PduSnapshot;
+use Sunfox\ApcPdu\Dto\PduTelemetry;
+use Sunfox\ApcPdu\Internal\DeviceContext;
+use Sunfox\ApcPdu\Internal\Profiles;
+use Sunfox\ApcPdu\Internal\Readings;
+use Sunfox\ApcPdu\Internal\Series;
 use Sunfox\ApcPdu\Protocol\ProtocolProviderInterface;
-use Sunfox\ApcPdu\Protocol\WritableProtocolProviderInterface;
+use Sunfox\ApcPdu\Protocol\Reset;
 
-/**
- * APC PDU Reader with Network Port Sharing support
- *
- * Tested on AP8653.
- */
-final class ApcPdu
+final readonly class ApcPdu
 {
-    public function __construct(
-        private ProtocolProviderInterface $protocol,
-    ) {
+    private DeviceContext $context;
+    public bool $supportsWriting;
+
+    /** @internal Use ApcPduClient::pdu(). */
+    public function __construct(ProtocolProviderInterface $provider, public int $index)
+    {
+        $this->context = new DeviceContext($provider, $index);
+        $this->supportsWriting = $this->context->supportsWriting;
+    }
+
+    public function outlet(int $number): ApcPduOutlet
+    {
+        return new ApcPduOutlet($this->context, $number);
+    }
+
+    /** @return array<int, ApcPduOutlet> */
+    public function outlets(): array
+    {
+        $handles = [];
+        foreach ($this->context->positions(null, new Series($this->context)) as $number) {
+            $handles[$number] = $this->outlet($number);
+        }
+        return $handles;
+    }
+
+    public function getCapabilities(): PduCapabilities
+    {
+        return $this->context->capabilities(new Series($this->context));
+    }
+
+    public function getIdentity(): PduIdentity
+    {
+        $series = new Series($this->context);
+        $series->run([$this->context->planner->device('identity', Profiles::IDENTITY)]);
+        return new PduIdentity($this->index, ...$series->device);
     }
 
     /**
-     * Get a single device-level metric.
+     * Selections may span batches. Even Energy with EnergyStartTime does not check continuity
+     * or flag resets. Check continuity yourself.
      *
-     * @param DeviceMetric $metric DeviceMetric::Power, DeviceMetric::Energy, etc.
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @return float|int|string Value in target units (W, kWh)
+     * @param list<DeviceMetric> $metrics
+     * @return array<value-of<DeviceMetric>, float|int|string|LoadStatus|null>
      */
-    public function getDevice(DeviceMetric $metric, int $pduIndex = 1): float|int|string
+    public function getMetrics(array $metrics, ?int $timeBudgetMs = null): array
     {
-        return $this->protocol->getDeviceMetric($metric, $pduIndex);
+        $series = new Series($this->context, $timeBudgetMs);
+        $metrics = DeviceContext::selection($metrics, DeviceMetric::class);
+        $series->run([$this->context->planner->device('deviceMetrics', $metrics)]);
+        return array_replace(array_fill_keys(array_column($metrics, 'value'), null), $series->device);
     }
 
     /**
-     * Get all device-level metrics as a DTO.
+     * Selections may span batches. Even Energy with EnergyStartTime does not check continuity
+     * or flag resets. Use getTelemetry() or getSnapshot() to check the shared outlet reset.
      *
-     * FreeDSx reads the batch in one request. Native reads one OID at a time.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
+     * @param list<OutletMetric> $metrics
+     * @param list<int>|null $outlets
+     * @return array<int, array<value-of<OutletMetric>, float|int|string|PowerState|null>>
      */
-    public function getDeviceStatus(int $pduIndex = 1): DeviceStatus
+    public function getOutletMetrics(array $metrics, ?array $outlets = null, ?int $timeBudgetMs = null): array
     {
-        $metrics = $this->protocol->getDeviceMetricsBatch($pduIndex);
-
-        $loadStatusValue = (int) ($metrics[DeviceMetric::LoadStatus->value] ?? LoadStatus::NotSupported->value);
-        $loadStatus = LoadStatus::tryFrom($loadStatusValue) ?? LoadStatus::NotSupported;
-
-        return new DeviceStatus(
-            moduleIndex: (int) ($metrics[DeviceMetric::ModuleIndex->value] ?? 0),
-            pduIndex: (int) ($metrics[DeviceMetric::PduIndex->value] ?? $pduIndex),
-            name: (string) ($metrics[DeviceMetric::Name->value] ?? ''),
-            loadStatus: $loadStatus,
-            powerW: (float) ($metrics[DeviceMetric::Power->value] ?? -1.0),
-            peakPowerW: (float) ($metrics[DeviceMetric::PeakPower->value] ?? -1.0),
-            peakPowerTimestamp: (string) ($metrics[DeviceMetric::PeakPowerTimestamp->value] ?? ''),
-            peakPowerStartTime: (string) ($metrics[DeviceMetric::PeakPowerStartTime->value] ?? ''),
-            energyKwh: (float) ($metrics[DeviceMetric::Energy->value] ?? -1.0),
-            energyStartTime: (string) ($metrics[DeviceMetric::EnergyStartTime->value] ?? ''),
-            apparentPowerVa: (float) ($metrics[DeviceMetric::ApparentPower->value] ?? -1.0),
-            powerFactor: (float) ($metrics[DeviceMetric::PowerFactor->value] ?? -1.0),
-            outletCount: (int) ($metrics[DeviceMetric::OutletCount->value] ?? 0),
-            phaseCount: (int) ($metrics[DeviceMetric::PhaseCount->value] ?? 0),
-            lowLoadThreshold: (int) ($metrics[DeviceMetric::LowLoadThreshold->value] ?? -1),
-            nearOverloadThreshold: (int) ($metrics[DeviceMetric::NearOverloadThreshold->value] ?? -1),
-            overloadRestriction: (int) ($metrics[DeviceMetric::OverloadRestriction->value] ?? -1),
-        );
+        return Readings::selection($this->context, $metrics, $outlets, $timeBudgetMs);
     }
 
-    /**
-     * Get an outlet object for reading metrics and optionally writing.
-     *
-     * @param int $outletNumber Outlet number on the given PDU (1-24)
-     * @param int $pduIndex PDU index (1-4, default 1)
-     */
-    public function getOutlet(int $outletNumber, int $pduIndex = 1): ApcPduOutlet
+    public function getStatus(): DeviceStatus
     {
-        return new ApcPduOutlet($this->protocol, $pduIndex, $outletNumber);
+        $series = new Series($this->context);
+        $series->run([$this->context->planner->device('deviceStatus', Profiles::DEVICE)]);
+        return Readings::deviceStatus($this->index, $series);
     }
 
-    /**
-     * Get all outlets for one PDU.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @return array<int, ApcPduOutlet>
-     */
-    public function getAllOutlets(int $pduIndex = 1): array
+    public function getInventory(?int $timeBudgetMs = null): PduInventory
     {
+        $series = new Series($this->context, $timeBudgetMs);
+        $cached = $this->context->loaded();
+        $numbers = $this->context->positions(null, $series);
+        $metrics = $this->context->supported(Profiles::INVENTORY, $series);
+        $series->run($this->context->planner->plan(
+            'inventory',
+            count($numbers),
+            $numbers,
+            $metrics,
+            checkCount: $cached,
+        ));
         $outlets = [];
-
-        $count = $this->getOutletsPerPdu();
-        for ($i = 1; $i <= $count; $i++) {
-            $outlets[$i] = $this->getOutlet($i, $pduIndex);
+        foreach ($numbers as $number) {
+            $outlets[$number] = Readings::inventory($this->index, $number, $series);
         }
-
-        return $outlets;
+        return new PduInventory($this->index, $outlets);
     }
 
-    /**
-     * Get complete status for one PDU.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     */
-    public function getPduInfo(int $pduIndex = 1): PduInfo
+    public function getSnapshot(?int $timeBudgetMs = null): PduSnapshot
     {
-        $device = $this->getDeviceStatus($pduIndex);
-        $outletStatuses = [];
-        foreach ($this->getAllOutlets($pduIndex) as $i => $outlet) {
-            try {
-                $outletStatuses[$i] = $outlet->getStatus();
-            } catch (PduException) {
-                continue;
-            }
+        $series = new Series($this->context, $timeBudgetMs);
+        $numbers = $this->context->positions(null, $series);
+        $metrics = $this->context->supported(Profiles::OUTLET, $series);
+        $series->run($this->context->planner->plan('snapshot', count($numbers), $numbers, $metrics));
+        $outlets = [];
+        foreach ($numbers as $number) {
+            $outlets[$number] = Readings::outletStatus($this->index, $number, $series);
         }
-
-        return new PduInfo(
-            pduIndex: $pduIndex,
-            device: $device,
-            outlets: $outletStatuses,
+        return new PduSnapshot(
+            $this->index,
+            Readings::deviceStatus($this->index, $series),
+            $outlets,
+            $series->startedAt,
+            $series->clock->now(),
         );
     }
 
-    /**
-     * Get complete status of all available PDUs.
-     *
-     * Iterates through PDU indices 1-4 and stops when an error occurs.
-     *
-     * @return array<int, PduInfo>
-     */
-    public function getFullStatus(): array
-    {
-        $result = [];
-
-        for ($pduIndex = 1; $pduIndex <= 4; $pduIndex++) {
-            try {
-                $result[$pduIndex] = $this->getPduInfo($pduIndex);
-            } catch (PduException) {
-                // PDU does not exist, stop iterating
-                break;
-            }
+    /** @param list<int>|null $outlets */
+    public function getTelemetry(
+        ?array $outlets = null,
+        bool $includeDevice = true,
+        bool $allowPartial = false,
+        ?int $timeBudgetMs = null,
+    ): PduTelemetry {
+        $series = new Series($this->context, $timeBudgetMs, $allowPartial);
+        $numbers = $this->context->positions($outlets, $series);
+        $metrics = $this->context->supported([...Profiles::OUTLET_SAMPLE, OutletMetric::EnergyStartTime], $series);
+        $series->run($this->context->planner->plan(
+            'telemetry',
+            $this->context->count($series),
+            $numbers,
+            $metrics,
+            $includeDevice,
+        ));
+        $readings = [];
+        foreach ($numbers as $number) {
+            $readings[$number] = Readings::outletTelemetry($number, $series);
         }
-
-        return $result;
+        return new PduTelemetry(
+            $this->index,
+            $includeDevice ? Readings::deviceTelemetry($series) : null,
+            $readings,
+            $series->startedAt,
+            $series->clock->now(),
+            $series->duration(),
+            $series->batches,
+            $series->errors,
+            $series->resetTime(),
+            $series->resetStatus(),
+        );
     }
 
-    /**
-     * Test connection to PDU.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     */
-    public function testConnection(int $pduIndex = 1): bool
+    public function getName(): ?string
     {
-        try {
-            $this->protocol->getDeviceMetric(DeviceMetric::Power, $pduIndex);
-            return true;
-        } catch (PduException) {
-            return false;
-        }
+        return $this->getMetrics([DeviceMetric::Name])[DeviceMetric::Name->value];
     }
 
-    /**
-     * Get the host address.
-     */
-    public function getHost(): string
+    public function getPower(): ?float
     {
-        return $this->protocol->getHost();
+        return $this->getMetrics([DeviceMetric::Power])[DeviceMetric::Power->value];
     }
 
-    /**
-     * Get the number of outlets per PDU.
-     */
-    public function getOutletsPerPdu(): int
+    public function getPeakPower(): ?float
     {
-        return $this->protocol->getOutletsPerPdu();
+        return $this->getMetrics([DeviceMetric::PeakPower])[DeviceMetric::PeakPower->value];
     }
 
-    /**
-     * Check if the PDU supports write operations.
-     */
-    public function isWritable(): bool
+    public function getEnergy(): ?float
     {
-        if (!$this->protocol instanceof WritableProtocolProviderInterface) {
-            return false;
-        }
-
-        return $this->protocol->isWritable();
+        return $this->getMetrics([DeviceMetric::Energy])[DeviceMetric::Energy->value];
     }
 
-    /**
-     * Reset the device peak power value to current load.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @throws PduException If write operations are not supported
-     */
-    public function resetDevicePeakPower(int $pduIndex = 1): void
+    public function getLoadStatus(): ?LoadStatus
     {
-        $this->getWritableProtocol()->resetDevicePeakPower($pduIndex);
+        return $this->getMetrics([DeviceMetric::LoadStatus])[DeviceMetric::LoadStatus->value];
     }
 
-    /**
-     * Reset the device energy meter to zero.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @throws PduException If write operations are not supported
-     */
-    public function resetDeviceEnergy(int $pduIndex = 1): void
+    public function getApparentPower(): ?float
     {
-        $this->getWritableProtocol()->resetDeviceEnergy($pduIndex);
+        return $this->getMetrics([DeviceMetric::ApparentPower])[DeviceMetric::ApparentPower->value];
     }
 
-    /**
-     * Reset all outlet energy meters to zero.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @throws PduException If write operations are not supported
-     */
-    public function resetOutletsEnergy(int $pduIndex = 1): void
+    public function getPowerFactor(): ?float
     {
-        $this->getWritableProtocol()->resetOutletsEnergy($pduIndex);
+        return $this->getMetrics([DeviceMetric::PowerFactor])[DeviceMetric::PowerFactor->value];
     }
 
-    /**
-     * Reset all outlet peak power values to current load.
-     *
-     * @param int $pduIndex PDU index (1-4, default 1)
-     * @throws PduException If write operations are not supported
-     */
-    public function resetOutletsPeakPower(int $pduIndex = 1): void
+    public function getOutletCount(): ?int
     {
-        $this->getWritableProtocol()->resetOutletsPeakPower($pduIndex);
+        return $this->getMetrics([DeviceMetric::OutletCount])[DeviceMetric::OutletCount->value];
     }
 
-    /**
-     * Get writable protocol provider or throw exception.
-     *
-     * @throws PduException If write operations are not supported
-     */
-    private function getWritableProtocol(): WritableProtocolProviderInterface
+    public function resetPeakPower(): void
     {
-        if (!$this->protocol instanceof WritableProtocolProviderInterface || !$this->protocol->isWritable()) {
-            throw new PduException('Protocol does not support write operations');
-        }
+        $this->context->writer()->reset($this->index, Reset::PeakPower);
+    }
 
-        return $this->protocol;
+    public function resetEnergy(): void
+    {
+        $this->context->writer()->reset($this->index, Reset::Energy);
+    }
+
+    public function resetOutletsPeakPower(): void
+    {
+        $this->context->writer()->reset($this->index, Reset::OutletsPeakPower);
+    }
+
+    public function resetOutletsEnergy(): void
+    {
+        $this->context->writer()->reset($this->index, Reset::OutletsEnergy);
     }
 }

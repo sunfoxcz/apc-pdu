@@ -1,3 +1,6 @@
 parameters:
-    scanDirectories:
-        - bin/telemetry
+    level: 5
+    paths:
+        - src
+        - tests
+        - tools

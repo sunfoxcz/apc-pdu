@@ -6,12 +6,12 @@ namespace Sunfox\ApcPdu\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use Sunfox\ApcPdu\ApcPdu;
+use Sunfox\ApcPdu\ApcPduClient;
 use Sunfox\ApcPdu\ApcPduOutlet;
-use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\Dto\DeviceStatus;
 use Sunfox\ApcPdu\Dto\OutletStatus;
-use Sunfox\ApcPdu\Dto\PduInfo;
-use Sunfox\ApcPdu\OutletMetric;
+use Sunfox\ApcPdu\Dto\PduSnapshot;
+use Sunfox\ApcPdu\SnmpBackend;
 
 /**
  * Base class for SNMP integration tests.
@@ -22,12 +22,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 {
     protected ?ApcPdu $pdu = null;
 
-    abstract protected function createPdu(
-        string $host,
-        string $user,
-        string $authPass,
-        string $privPass,
-    ): ApcPdu;
+    abstract protected function backend(): SnmpBackend;
 
     protected function setUp(): void
     {
@@ -43,17 +38,24 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
             );
         }
 
-        $this->pdu = $this->createPdu($host, $user, $authPass, $privPass ?: '');
+        $this->pdu = ApcPduClient::snmpV3(
+            $host,
+            $user,
+            $authPass,
+            $privPass ?: '',
+            timeout: 3_000_000,
+            backend: $this->backend(),
+        )->pdu();
     }
 
     public function testConnectionWorks(): void
     {
-        $this->assertTrue($this->pdu->testConnection(1));
+        $this->assertIsFloat($this->pdu->getPower());
     }
 
     public function testGetDevicePower(): void
     {
-        $power = $this->pdu->getDevice(DeviceMetric::Power);
+        $power = $this->pdu->getPower();
 
         $this->assertIsFloat($power);
         $this->assertGreaterThanOrEqual(0, $power);
@@ -61,7 +63,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetDevicePeakPower(): void
     {
-        $peakPower = $this->pdu->getDevice(DeviceMetric::PeakPower);
+        $peakPower = $this->pdu->getPeakPower();
 
         $this->assertIsFloat($peakPower);
         $this->assertGreaterThanOrEqual(0, $peakPower);
@@ -69,7 +71,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetDeviceEnergy(): void
     {
-        $energy = $this->pdu->getDevice(DeviceMetric::Energy);
+        $energy = $this->pdu->getEnergy();
 
         $this->assertIsFloat($energy);
         $this->assertGreaterThanOrEqual(0, $energy);
@@ -77,7 +79,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetDeviceStatus(): void
     {
-        $device = $this->pdu->getDeviceStatus(1);
+        $device = $this->pdu->getStatus();
 
         $this->assertInstanceOf(DeviceStatus::class, $device);
         $this->assertIsFloat($device->powerW);
@@ -90,36 +92,36 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetOutletGetMetric(): void
     {
-        $outlet = $this->pdu->getOutlet(1);
+        $outlet = $this->pdu->outlet(1);
 
-        $name = $outlet->getMetric(OutletMetric::Name);
+        $name = $outlet->getName();
         $this->assertIsString($name);
 
-        $power = $outlet->getMetric(OutletMetric::Power);
+        $power = $outlet->getPower();
         $this->assertIsFloat($power);
         $this->assertGreaterThanOrEqual(0, $power);
 
-        $current = $outlet->getMetric(OutletMetric::Current);
+        $current = $outlet->getCurrent();
         $this->assertIsFloat($current);
         $this->assertGreaterThanOrEqual(0, $current);
     }
 
     public function testGetOutletReturnsApcPduOutlet(): void
     {
-        $outlet = $this->pdu->getOutlet(1);
+        $outlet = $this->pdu->outlet(1);
 
         $this->assertInstanceOf(ApcPduOutlet::class, $outlet);
-        $this->assertSame(1, $outlet->getOutletNumber());
-        $this->assertSame(1, $outlet->getPduIndex());
+        $this->assertSame(1, $outlet->number);
+        $this->assertSame(1, $outlet->pduIndex);
     }
 
     public function testGetOutletGetStatus(): void
     {
-        $outlet = $this->pdu->getOutlet(1);
+        $outlet = $this->pdu->outlet(1);
         $status = $outlet->getStatus();
 
         $this->assertInstanceOf(OutletStatus::class, $status);
-        $this->assertSame(1, $status->index);
+        $this->assertSame(1, $status->reportedNumber);
         $this->assertIsString($status->name);
         $this->assertIsFloat($status->currentA);
         $this->assertIsFloat($status->powerW);
@@ -129,7 +131,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetOutletIndividualMethods(): void
     {
-        $outlet = $this->pdu->getOutlet(1);
+        $outlet = $this->pdu->outlet(1);
 
         $this->assertIsString($outlet->getName());
         $this->assertIsFloat($outlet->getPower());
@@ -140,7 +142,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
 
     public function testGetAllOutlets(): void
     {
-        $outlets = $this->pdu->getAllOutlets(1);
+        $outlets = $this->pdu->outlets();
 
         $this->assertIsArray($outlets);
         $this->assertNotEmpty($outlets);
@@ -150,44 +152,40 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
             $this->assertGreaterThanOrEqual(1, $id);
             $this->assertLessThanOrEqual(24, $id);
             $this->assertInstanceOf(ApcPduOutlet::class, $outlet);
-            $this->assertSame($id, $outlet->getOutletNumber());
+            $this->assertSame($id, $outlet->number);
         }
     }
 
     public function testOutletIsWritable(): void
     {
-        $outlet = $this->pdu->getOutlet(1);
+        $outlet = $this->pdu->outlet(1);
 
         // All SNMP clients should support write operations
-        $this->assertTrue($outlet->isWritable());
+        $this->assertTrue($outlet->supportsWriting);
     }
 
-    public function testGetPduInfo(): void
+    public function testGetPduSnapshot(): void
     {
-        $status = $this->pdu->getPduInfo(1);
+        $status = $this->pdu->getSnapshot();
 
-        $this->assertInstanceOf(PduInfo::class, $status);
+        $this->assertInstanceOf(PduSnapshot::class, $status);
         $this->assertSame(1, $status->pduIndex);
         $this->assertInstanceOf(DeviceStatus::class, $status->device);
         $this->assertIsArray($status->outlets);
         $this->assertNotEmpty($status->outlets);
     }
 
-    public function testGetFullStatus(): void
+    public function testTelemetry(): void
     {
-        $status = $this->pdu->getFullStatus();
-
-        $this->assertIsArray($status);
-        $this->assertArrayHasKey(1, $status);
-        $this->assertInstanceOf(PduInfo::class, $status[1]);
-        $this->assertInstanceOf(DeviceStatus::class, $status[1]->device);
-        $this->assertIsArray($status[1]->outlets);
+        $sample = $this->pdu->getTelemetry();
+        $this->assertTrue($sample->isComplete);
+        $this->assertSame(array_keys($this->pdu->outlets()), array_keys($sample->outlets));
     }
 
     public function testPowerValuesAreReasonable(): void
     {
-        $power = $this->pdu->getDevice(DeviceMetric::Power);
-        $peakPower = $this->pdu->getDevice(DeviceMetric::PeakPower);
+        $power = $this->pdu->getPower();
+        $peakPower = $this->pdu->getPeakPower();
 
         // Power should be less than or equal to peak power
         $this->assertLessThanOrEqual(
@@ -203,7 +201,7 @@ abstract class AbstractSnmpIntegrationTestCase extends TestCase
     public function testGetDeviceWithExplicitPduIndex(): void
     {
         // Test that explicit PDU index 1 works
-        $power = $this->pdu->getDevice(DeviceMetric::Power, 1);
+        $power = $this->pdu->getPower();
 
         $this->assertIsFloat($power);
         $this->assertGreaterThanOrEqual(0, $power);

@@ -1,6 +1,6 @@
 {
     "name": "sunfoxcz/apc-pdu",
-    "description": "PHP library for reading data from APC PDU AP8XXX series via SNMP (v1 and v3) with Network Port Sharing support",
+    "description": "Monitor and control APC AP8XXX rack PDUs over SNMPv1 and SNMPv3 with Network Port Sharing",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -27,7 +27,8 @@
     },
     "suggest": {
         "ext-snmp": "Required for native SNMP protocol support",
-        "freedsx/snmp": "Version 0.5.3 or later is required for the FreeDSx SNMP client"
+        "freedsx/snmp": "Version 0.5.3 or later is required for the FreeDSx SNMP client",
+        "ext-openssl": "Required for SNMPv3 privacy with FreeDSx"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.0",
@@ -42,14 +43,15 @@
     },
     "autoload-dev": {
         "psr-4": {
+            "Sunfox\\ApcPdu\\Benchmark\\": "tools/telemetry/",
             "Sunfox\\ApcPdu\\Tests\\": "tests/"
         }
     },
     "scripts": {
         "test": "phpunit",
-        "test-integration": "phpunit --group integration",
-        "test-unit": "phpunit --exclude-group integration",
-        "phpstan": "phpstan analyse src tests --level=5 --memory-limit=512M",
+        "test-integration": "phpunit --testsuite Integration",
+        "test-unit": "phpunit --testsuite Unit",
+        "phpstan": "phpstan analyse --memory-limit=512M",
         "phpcs": "phpcs",
         "phpcbf": "phpcbf"
     },

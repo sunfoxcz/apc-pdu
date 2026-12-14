@@ -6,23 +6,15 @@ namespace Sunfox\ApcPdu\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use Sunfox\ApcPdu\OutletMetric;
-use Sunfox\ApcPdu\PduOutletMetric;
 
 class OutletMetricTest extends TestCase
 {
-    public function testImplementsPduOutletMetric(): void
-    {
-        foreach (OutletMetric::cases() as $case) {
-            $this->assertInstanceOf(PduOutletMetric::class, $case);
-        }
-    }
-
     public function testUnits(): void
     {
-        $this->assertSame('', OutletMetric::ModuleIndex->unit());
-        $this->assertSame('', OutletMetric::PduIndex->unit());
+        $this->assertSame('', OutletMetric::RowIndex->unit());
+        $this->assertSame('', OutletMetric::ModuleId->unit());
         $this->assertSame('', OutletMetric::Name->unit());
-        $this->assertSame('', OutletMetric::Index->unit());
+        $this->assertSame('', OutletMetric::ReportedNumber->unit());
         $this->assertSame('', OutletMetric::State->unit());
         $this->assertSame('A', OutletMetric::Current->unit());
         $this->assertSame('W', OutletMetric::Power->unit());
@@ -37,10 +29,10 @@ class OutletMetricTest extends TestCase
 
     public function testEnumValues(): void
     {
-        $this->assertSame('module_index', OutletMetric::ModuleIndex->value);
-        $this->assertSame('pdu_index', OutletMetric::PduIndex->value);
+        $this->assertSame('row_index', OutletMetric::RowIndex->value);
+        $this->assertSame('module_id', OutletMetric::ModuleId->value);
         $this->assertSame('name', OutletMetric::Name->value);
-        $this->assertSame('index', OutletMetric::Index->value);
+        $this->assertSame('reported_number', OutletMetric::ReportedNumber->value);
         $this->assertSame('state', OutletMetric::State->value);
         $this->assertSame('current', OutletMetric::Current->value);
         $this->assertSame('power', OutletMetric::Power->value);
@@ -55,10 +47,10 @@ class OutletMetricTest extends TestCase
 
     public function testIsString(): void
     {
-        $this->assertFalse(OutletMetric::ModuleIndex->isString());
-        $this->assertFalse(OutletMetric::PduIndex->isString());
+        $this->assertFalse(OutletMetric::RowIndex->isString());
+        $this->assertFalse(OutletMetric::ModuleId->isString());
         $this->assertTrue(OutletMetric::Name->isString());
-        $this->assertFalse(OutletMetric::Index->isString());
+        $this->assertFalse(OutletMetric::ReportedNumber->isString());
         $this->assertFalse(OutletMetric::State->isString());
         $this->assertFalse(OutletMetric::Current->isString());
         $this->assertFalse(OutletMetric::Power->isString());
@@ -73,10 +65,10 @@ class OutletMetricTest extends TestCase
 
     public function testIsEnum(): void
     {
-        $this->assertFalse(OutletMetric::ModuleIndex->isEnum());
-        $this->assertFalse(OutletMetric::PduIndex->isEnum());
+        $this->assertFalse(OutletMetric::RowIndex->isEnum());
+        $this->assertFalse(OutletMetric::ModuleId->isEnum());
         $this->assertFalse(OutletMetric::Name->isEnum());
-        $this->assertFalse(OutletMetric::Index->isEnum());
+        $this->assertFalse(OutletMetric::ReportedNumber->isEnum());
         $this->assertTrue(OutletMetric::State->isEnum());
         $this->assertFalse(OutletMetric::Current->isEnum());
         $this->assertFalse(OutletMetric::Power->isEnum());
@@ -91,10 +83,10 @@ class OutletMetricTest extends TestCase
 
     public function testIsInteger(): void
     {
-        $this->assertTrue(OutletMetric::ModuleIndex->isInteger());
-        $this->assertTrue(OutletMetric::PduIndex->isInteger());
+        $this->assertTrue(OutletMetric::RowIndex->isInteger());
+        $this->assertTrue(OutletMetric::ModuleId->isInteger());
         $this->assertFalse(OutletMetric::Name->isInteger());
-        $this->assertTrue(OutletMetric::Index->isInteger());
+        $this->assertTrue(OutletMetric::ReportedNumber->isInteger());
         $this->assertTrue(OutletMetric::State->isInteger());
         $this->assertFalse(OutletMetric::Current->isInteger());
         $this->assertFalse(OutletMetric::Power->isInteger());
@@ -111,11 +103,11 @@ class OutletMetricTest extends TestCase
     {
         $cases = OutletMetric::cases();
 
-        $this->assertCount(14, $cases);
-        $this->assertContains(OutletMetric::ModuleIndex, $cases);
-        $this->assertContains(OutletMetric::PduIndex, $cases);
+        $this->assertCount(17, $cases);
+        $this->assertContains(OutletMetric::RowIndex, $cases);
+        $this->assertContains(OutletMetric::ModuleId, $cases);
         $this->assertContains(OutletMetric::Name, $cases);
-        $this->assertContains(OutletMetric::Index, $cases);
+        $this->assertContains(OutletMetric::ReportedNumber, $cases);
         $this->assertContains(OutletMetric::State, $cases);
         $this->assertContains(OutletMetric::Current, $cases);
         $this->assertContains(OutletMetric::Power, $cases);

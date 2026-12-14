@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Tests\Integration;
 
-use Sunfox\ApcPdu\ApcPdu;
-use Sunfox\ApcPdu\ApcPduFactory;
+use Sunfox\ApcPdu\SnmpBackend;
 
 /**
  * Integration tests for Native SNMP client.
@@ -15,12 +14,8 @@ use Sunfox\ApcPdu\ApcPduFactory;
  */
 class ApcPduNativeIntegrationTest extends AbstractSnmpIntegrationTestCase
 {
-    protected function createPdu(
-        string $host,
-        string $user,
-        string $authPass,
-        string $privPass,
-    ): ApcPdu {
-        return ApcPduFactory::snmpV3Native($host, $user, $authPass, $privPass);
+    protected function backend(): SnmpBackend
+    {
+        return SnmpBackend::Native;
     }
 }

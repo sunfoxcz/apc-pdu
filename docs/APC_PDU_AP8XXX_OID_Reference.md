@@ -38,6 +38,17 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.1.1.{metric}.{pdu_index}`
 | 2 | reset (set this value to trigger reset) |
 | 3 | notSupported (model doesn't support this feature) |
 
+## Identity OIDs
+
+Base: `.1.3.6.1.4.1.318.1.1.26.2.1.{metric}.{pdu_index}`
+
+| Suffix | Name | Type | Access |
+|--------|------|------|--------|
+| .6 | rPDU2IdentFirmwareRev | STRING | RO |
+| .8 | rPDU2IdentModelNumber | STRING | RO |
+| .9 | rPDU2IdentSerialNumber | STRING | RO |
+| .13 | rPDU2IdentNMCSerialNumber | STRING | RO |
+
 ## Device Properties OIDs
 
 Base: `.1.3.6.1.4.1.318.1.1.26.4.2.1.{metric}.{pdu_index}`
@@ -45,6 +56,8 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.2.1.{metric}.{pdu_index}`
 | Suffix | Name | Type | Access | Description |
 |--------|------|------|--------|-------------|
 | .4 | rPDU2DevicePropertiesNumOutlets | INTEGER | RO | Total number of outlets |
+| .5 | rPDU2DevicePropertiesNumSwitchedOutlets | INTEGER | RO | Switched outlet count |
+| .6 | rPDU2DevicePropertiesNumMeteredOutlets | INTEGER | RO | Metered outlet count |
 | .7 | rPDU2DevicePropertiesNumPhases | INTEGER | RO | Number of phases |
 
 ## Device Status OIDs
@@ -54,7 +67,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.4.3.1.{metric}.{pdu_index}`
 | Suffix | Name | Units | Conversion | Description |
 |--------|------|-------|------------|-------------|
 | .1 | rPDU2DeviceStatusIndex | - | - | Index to status table entry |
-| .2 | rPDU2DeviceStatusModule | - | - | PDU numeric ID (module index) |
+| .2 | rPDU2DeviceStatusModule | - | - | User-defined module ID |
 | .3 | rPDU2DeviceStatusName | STRING | - | PDU name |
 | .4 | rPDU2DeviceStatusLoadState | INTEGER | - | Load status (1=low, 2=normal, 3=nearOverload, 4=overload, 5=not supported) |
 | .5 | rPDU2DeviceStatusPower | hundredths kW | ×10 → W | Current power consumption |
@@ -136,7 +149,7 @@ Base: `.1.3.6.1.4.1.318.1.1.26.9.2.4.1.{metric}.{snmp_index}`
 
 ## Network Port Sharing (NPS)
 
-When PDUs are daisy-chained via Network Port Sharing:
+Example for a homogeneous Network Port Sharing chain with 24 outlets per PDU:
 
 - Host PDU: pdu_index = 1, outlet SNMP indices = 1-24
 - Guest PDU 1: pdu_index = 2, outlet SNMP indices = 25-48

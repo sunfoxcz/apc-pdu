@@ -11,8 +11,8 @@ class DeviceMetricTest extends TestCase
 {
     public function testUnits(): void
     {
-        $this->assertSame('', DeviceMetric::ModuleIndex->unit());
-        $this->assertSame('', DeviceMetric::PduIndex->unit());
+        $this->assertSame('', DeviceMetric::RowIndex->unit());
+        $this->assertSame('', DeviceMetric::ModuleId->unit());
         $this->assertSame('', DeviceMetric::Name->unit());
         $this->assertSame('', DeviceMetric::LoadStatus->unit());
         $this->assertSame('W', DeviceMetric::Power->unit());
@@ -25,15 +25,15 @@ class DeviceMetricTest extends TestCase
         $this->assertSame('', DeviceMetric::PowerFactor->unit());
         $this->assertSame('', DeviceMetric::OutletCount->unit());
         $this->assertSame('', DeviceMetric::PhaseCount->unit());
-        $this->assertSame('0.1 kW', DeviceMetric::LowLoadThreshold->unit());
-        $this->assertSame('0.1 kW', DeviceMetric::NearOverloadThreshold->unit());
-        $this->assertSame('0.1 kW', DeviceMetric::OverloadRestriction->unit());
+        $this->assertSame('W', DeviceMetric::LowLoadThreshold->unit());
+        $this->assertSame('W', DeviceMetric::NearOverloadThreshold->unit());
+        $this->assertSame('W', DeviceMetric::OverloadThreshold->unit());
     }
 
     public function testEnumValues(): void
     {
-        $this->assertSame('module_index', DeviceMetric::ModuleIndex->value);
-        $this->assertSame('pdu_index', DeviceMetric::PduIndex->value);
+        $this->assertSame('row_index', DeviceMetric::RowIndex->value);
+        $this->assertSame('module_id', DeviceMetric::ModuleId->value);
         $this->assertSame('name', DeviceMetric::Name->value);
         $this->assertSame('load_status', DeviceMetric::LoadStatus->value);
         $this->assertSame('power', DeviceMetric::Power->value);
@@ -48,13 +48,13 @@ class DeviceMetricTest extends TestCase
         $this->assertSame('phase_count', DeviceMetric::PhaseCount->value);
         $this->assertSame('low_load_threshold', DeviceMetric::LowLoadThreshold->value);
         $this->assertSame('near_overload_threshold', DeviceMetric::NearOverloadThreshold->value);
-        $this->assertSame('overload_restriction', DeviceMetric::OverloadRestriction->value);
+        $this->assertSame('overload_threshold', DeviceMetric::OverloadThreshold->value);
     }
 
     public function testIsString(): void
     {
-        $this->assertFalse(DeviceMetric::ModuleIndex->isString());
-        $this->assertFalse(DeviceMetric::PduIndex->isString());
+        $this->assertFalse(DeviceMetric::RowIndex->isString());
+        $this->assertFalse(DeviceMetric::ModuleId->isString());
         $this->assertTrue(DeviceMetric::Name->isString());
         $this->assertFalse(DeviceMetric::LoadStatus->isString());
         $this->assertFalse(DeviceMetric::Power->isString());
@@ -69,13 +69,13 @@ class DeviceMetricTest extends TestCase
         $this->assertFalse(DeviceMetric::PhaseCount->isString());
         $this->assertFalse(DeviceMetric::LowLoadThreshold->isString());
         $this->assertFalse(DeviceMetric::NearOverloadThreshold->isString());
-        $this->assertFalse(DeviceMetric::OverloadRestriction->isString());
+        $this->assertFalse(DeviceMetric::OverloadThreshold->isString());
     }
 
     public function testIsEnum(): void
     {
-        $this->assertFalse(DeviceMetric::ModuleIndex->isEnum());
-        $this->assertFalse(DeviceMetric::PduIndex->isEnum());
+        $this->assertFalse(DeviceMetric::RowIndex->isEnum());
+        $this->assertFalse(DeviceMetric::ModuleId->isEnum());
         $this->assertFalse(DeviceMetric::Name->isEnum());
         $this->assertTrue(DeviceMetric::LoadStatus->isEnum());
         $this->assertFalse(DeviceMetric::Power->isEnum());
@@ -90,13 +90,13 @@ class DeviceMetricTest extends TestCase
         $this->assertFalse(DeviceMetric::PhaseCount->isEnum());
         $this->assertFalse(DeviceMetric::LowLoadThreshold->isEnum());
         $this->assertFalse(DeviceMetric::NearOverloadThreshold->isEnum());
-        $this->assertFalse(DeviceMetric::OverloadRestriction->isEnum());
+        $this->assertFalse(DeviceMetric::OverloadThreshold->isEnum());
     }
 
     public function testIsInteger(): void
     {
-        $this->assertTrue(DeviceMetric::ModuleIndex->isInteger());
-        $this->assertTrue(DeviceMetric::PduIndex->isInteger());
+        $this->assertTrue(DeviceMetric::RowIndex->isInteger());
+        $this->assertTrue(DeviceMetric::ModuleId->isInteger());
         $this->assertFalse(DeviceMetric::Name->isInteger());
         $this->assertTrue(DeviceMetric::LoadStatus->isInteger());
         $this->assertFalse(DeviceMetric::Power->isInteger());
@@ -111,7 +111,7 @@ class DeviceMetricTest extends TestCase
         $this->assertTrue(DeviceMetric::PhaseCount->isInteger());
         $this->assertTrue(DeviceMetric::LowLoadThreshold->isInteger());
         $this->assertTrue(DeviceMetric::NearOverloadThreshold->isInteger());
-        $this->assertTrue(DeviceMetric::OverloadRestriction->isInteger());
+        $this->assertTrue(DeviceMetric::OverloadThreshold->isInteger());
     }
 
     public function testAllCasesExist(): void
@@ -119,8 +119,8 @@ class DeviceMetricTest extends TestCase
         $cases = DeviceMetric::cases();
 
         $this->assertCount(17, $cases);
-        $this->assertContains(DeviceMetric::ModuleIndex, $cases);
-        $this->assertContains(DeviceMetric::PduIndex, $cases);
+        $this->assertContains(DeviceMetric::RowIndex, $cases);
+        $this->assertContains(DeviceMetric::ModuleId, $cases);
         $this->assertContains(DeviceMetric::Name, $cases);
         $this->assertContains(DeviceMetric::LoadStatus, $cases);
         $this->assertContains(DeviceMetric::Power, $cases);
@@ -135,6 +135,6 @@ class DeviceMetricTest extends TestCase
         $this->assertContains(DeviceMetric::PhaseCount, $cases);
         $this->assertContains(DeviceMetric::LowLoadThreshold, $cases);
         $this->assertContains(DeviceMetric::NearOverloadThreshold, $cases);
-        $this->assertContains(DeviceMetric::OverloadRestriction, $cases);
+        $this->assertContains(DeviceMetric::OverloadThreshold, $cases);
     }
 }

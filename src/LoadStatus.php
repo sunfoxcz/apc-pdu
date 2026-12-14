@@ -13,5 +13,4 @@ enum LoadStatus: int
     case LowLoad = 1;
     case NearOverload = 3;
     case Overload = 4;
-    case NotSupported = 5;
 }

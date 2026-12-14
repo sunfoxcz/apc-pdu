@@ -5,6 +5,8 @@ The reference device is an AP8653 with 24 outlets (21 C13 and 3 C19), rPDU firmw
 
 ## Development
 
+- Use English throughout the project, including documentation, examples, comments, PHPDoc, tests, CLI output,
+  exception messages and all identifiers (classes, methods, parameters, variables, constants and enum cases).
 - Keep compatibility with PHP 8.2 and later. Use strict types, PSR-12 and PHPStan level 5.
 - Composer maps `Sunfox\ApcPdu\` to `src/`. Keep public API examples in [README.md](README.md) in sync with changes.
 - Keep the SNMP backends optional. Automatic selection tries FreeDSx, then the native PHP extension.
@@ -31,14 +33,16 @@ The default PHPUnit suite is `Unit`.
 
 ## API and protocols
 
-- Create clients with `ApcPduFactory::snmpV1()` or `snmpV3()`. Select an explicit backend such as
-  `snmpV3FreeDsx()` when reproducing a client-specific issue.
-- Keep device operations in `ApcPdu` and outlet operations in `ApcPduOutlet`. Use `DeviceMetric` and `OutletMetric`
-  for public metrics. Protocol adapters live under `src/Protocol/`. Report protocol failures as `PduException`.
-- `$pdu->getDeviceStatus(2)` reads PDU 2. `$pdu->getOutlet(5, 2)->getStatus()` reads outlet 5 on that PDU.
-  `getAllOutlets()` returns handles. Call `getStatus()` on each handle to fetch readings.
-- `getPduInfo()` skips failed outlet reads. `getFullStatus()` stops at the first device error.
-  Check coverage before treating a result as complete.
+- Use `ApcPduClient::snmpV1()` or `snmpV3()`. Pass `backend: SnmpBackend::FreeDsx` or
+  `SnmpBackend::Native` to reproduce a backend issue. Use `fromProvider()` for tests.
+- Select an NPS row with `$client->pdu(2)`. Use `$pdu->getStatus()` for the device and
+  `$pdu->outlet(5)->getStatus()` for outlet 5. Selection is local. `outlets()` returns handles.
+- Keep the capability cache on one PDU instance, shared with its outlets. Never assume a count.
+  A changed count invalidates the instance. Never cache measurements.
+- Keep profiles explicit in `src/Internal/Profiles.php`. Use `DeviceMetric` and `OutletMetric`.
+  Keep protocol adapters under `src/Protocol/` and protocol errors under `PduException`.
+- Only `getTelemetry(allowPartial: true)` can return incomplete data. Check both completeness and reset
+  status. Keep coverage checks, the budget and retries in the shared read path. Send SET only once.
 
 ## PowerNet MIB and SNMP
 
@@ -51,14 +55,14 @@ to verify the object, table, access, units and index for each operation.
   When replacing the MIB, update the generator's default path and documentation, review the generated diff,
   and verify the counts and indented declarations in `MibEnumTest`. Include the source MIB and both enums together.
 - Network Port Sharing uses PDU rows 1–4 and one-based outlet numbers.
-  Calculate the global index with `outletToSnmpIndex()` using the configured outlets per PDU.
+  Calculate the global index with `outletToSnmpIndex()` using the discovered outlet count on the selected row.
   With 24 outlets, outlet 5 on PDU 2 has index 29. The shared outlet energy reset time uses device row 2.
 - Keep single and batch reads consistent across both SNMP versions through `SnmpResponseParser`.
   Device power and apparent power scale by 10 to W and VA. Divide power factor by 100.
   Divide energy by 10 for kWh and outlet current by 10 for A. The library treats outlet power as W.
-  Device thresholds use tenths of a kW. Outlet thresholds use W.
-- Preserve unsupported device readings as `-1` through conversions. Keep missing readings distinct from zero.
-  Use `LoadStatus::NotSupported` for unavailable load status and `PowerState::Unknown` for an unavailable switch state.
+  Multiply device thresholds by 100 for W. Outlet thresholds already use W.
+- Convert documented unavailable markers to `null` before scaling. Unknown codes and missing expected
+  responses are errors. Preserve zero and empty strings. Never interpret a missing state as off.
   Metered outlet state describes load. Switched status uses 1 for off and 2 for on.
   Immediate commands use 1 for on and 2 for off.
 

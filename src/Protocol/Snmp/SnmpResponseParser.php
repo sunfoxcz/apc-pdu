@@ -5,81 +5,56 @@ declare(strict_types=1);
 namespace Sunfox\ApcPdu\Protocol\Snmp;
 
 use Sunfox\ApcPdu\DeviceMetric;
-use Sunfox\ApcPdu\PduException;
-use Sunfox\ApcPdu\PduOutletMetric;
+use Sunfox\ApcPdu\InvalidResponseException;
+use Sunfox\ApcPdu\LoadStatus;
+use Sunfox\ApcPdu\OutletMetric;
+use Sunfox\ApcPdu\PowerState;
+use Sunfox\ApcPdu\Protocol\Property;
 
 final class SnmpResponseParser
 {
-    public function parseNumeric(string $raw): float
-    {
-        $value = trim($raw, " \t\n\r\0\x0B\"");
-        $value = preg_replace('/^(?:INTEGER|Gauge32|Counter32|Counter64|Unsigned32):\s*/i', '', $value) ?? '';
-        if (preg_match('/^[a-zA-Z][\w-]*\((-?\d+)\)$/', $value, $matches)) {
-            return (float) $matches[1];
-        }
-        if (is_numeric($value)) {
-            return (float) $value;
-        }
-
-        throw new PduException("Could not parse SNMP value: {$raw}");
-    }
-
-    public function parseNumericBatch(string $raw): float
-    {
-        return $this->parseNumeric($raw);
-    }
-
-    public function parseString(string $raw): string
-    {
-        $value = trim($raw);
-        if (str_starts_with($value, 'STRING:')) {
-            $value = trim(substr($value, 7));
-        }
-
-        return trim($value, '"');
-    }
-
-    public function parseStringBatch(string $raw): string
-    {
-        return $this->parseString($raw);
-    }
-
     public function parseMetric(
-        DeviceMetric|PduOutletMetric $metric,
-        string $raw,
+        DeviceMetric|OutletMetric|Property $metric,
+        mixed $raw,
         ApcAp8xxxOidMap $map,
-    ): float|int|string {
+    ): float|int|string|PowerState|LoadStatus|null {
+        $invalid = "Invalid SNMP value for $metric->value.";
         if ($metric->isString()) {
-            return $this->parseString($raw);
+            if (!is_string($raw)) {
+                throw new InvalidResponseException($invalid);
+            }
+            $timestamp = in_array($metric, [
+                DeviceMetric::PeakPowerTimestamp, DeviceMetric::PeakPowerStartTime, DeviceMetric::EnergyStartTime,
+                OutletMetric::PeakPowerTimestamp, OutletMetric::PeakPowerStartTime, OutletMetric::EnergyStartTime,
+            ], true);
+            return $timestamp && strtolower($raw) === 'notsupported' ? null : $raw;
         }
 
-        $value = $this->parseNumeric($raw);
-        if ($metric->isInteger()) {
-            return (int) $value;
+        if (!is_int($raw)) {
+            throw new InvalidResponseException($invalid);
         }
-
-        if ($metric instanceof DeviceMetric) {
-            // PowerNet uses -1 for unsupported readings, independent of the measurement unit.
-            return $value === -1.0 ? $value : $value / $map->getDeviceDivisor($metric);
+        if ($metric === DeviceMetric::LoadStatus) {
+            return $raw === 5 ? null : (LoadStatus::tryFrom($raw) ?? throw new InvalidResponseException($invalid));
         }
-
-        return $value / $map->getOutletDivisor($metric);
-    }
-
-    /**
-     * @param array<string, DeviceMetric|PduOutletMetric> $metrics
-     * @param array<string, string> $rawResults
-     * @return array<string, float|int|string>
-     */
-    public function parseBatch(array $metrics, array $rawResults, ApcAp8xxxOidMap $map): array
-    {
-        $results = [];
-        foreach ($metrics as $oid => $metric) {
-            $raw = $rawResults[$oid] ?? throw new PduException("Missing SNMP response for OID: {$oid}");
-            $key = $metric instanceof DeviceMetric ? $metric->value : $metric->value();
-            $results[$key] = $this->parseMetric($metric, $raw, $map);
+        if ($metric === OutletMetric::State) {
+            return $raw === -1 ? null : (PowerState::tryFrom($raw) ?? throw new InvalidResponseException($invalid));
         }
-
-        return $results;
+        $allowsUnavailable = $metric instanceof Property || ($metric instanceof DeviceMetric
+            && !in_array($metric, [DeviceMetric::RowIndex, DeviceMetric::ModuleId], true));
+        if ($raw === -1 && $allowsUnavailable) {
+            return null;
+        }
+        if ($raw < 0) {
+            throw new InvalidResponseException($invalid);
+        }
+        if ($metric instanceof Property || $metric->isInteger()) {
+            return in_array($metric, [
+                DeviceMetric::LowLoadThreshold,
+                DeviceMetric::NearOverloadThreshold,
+                DeviceMetric::OverloadThreshold,
+            ], true) ? $raw * 100 : $raw;
+        }
+        return $raw / ($metric instanceof DeviceMetric
+            ? $map->getDeviceDivisor($metric) : $map->getOutletDivisor($metric));
     }
 }

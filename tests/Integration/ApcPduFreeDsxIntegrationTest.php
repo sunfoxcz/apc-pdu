@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu\Tests\Integration;
 
-use Sunfox\ApcPdu\ApcPdu;
-use Sunfox\ApcPdu\ApcPduFactory;
+use Sunfox\ApcPdu\SnmpBackend;
 
 /**
  * Integration tests for FreeDSx SNMP client.
@@ -15,12 +14,8 @@ use Sunfox\ApcPdu\ApcPduFactory;
  */
 class ApcPduFreeDsxIntegrationTest extends AbstractSnmpIntegrationTestCase
 {
-    protected function createPdu(
-        string $host,
-        string $user,
-        string $authPass,
-        string $privPass,
-    ): ApcPdu {
-        return ApcPduFactory::snmpV3FreeDsx($host, $user, $authPass, $privPass);
+    protected function backend(): SnmpBackend
+    {
+        return SnmpBackend::FreeDsx;
     }
 }

@@ -6,7 +6,7 @@ namespace Sunfox\ApcPdu\Tests\Unit\Protocol\Snmp;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use Sunfox\ApcPdu\PduException;
+use InvalidArgumentException;
 use Sunfox\ApcPdu\DeviceMetric;
 use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\Protocol\Snmp\ApcAp8xxxOidMap;
@@ -20,15 +20,15 @@ class ApcAp8xxxOidMapTest extends TestCase
         $this->oidMap = new ApcAp8xxxOidMap();
     }
 
-    public function testDeviceOidModuleIndex(): void
+    public function testDeviceOidRowIndex(): void
     {
-        $oid = $this->oidMap->deviceOid(DeviceMetric::ModuleIndex, 1);
+        $oid = $this->oidMap->deviceOid(DeviceMetric::RowIndex, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.1.1', $oid);
     }
 
     public function testDeviceOidPduIndex(): void
     {
-        $oid = $this->oidMap->deviceOid(DeviceMetric::PduIndex, 1);
+        $oid = $this->oidMap->deviceOid(DeviceMetric::ModuleId, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.2.1', $oid);
     }
 
@@ -116,9 +116,9 @@ class ApcAp8xxxOidMapTest extends TestCase
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.8.1', $oid);
     }
 
-    public function testDeviceOidOverloadRestriction(): void
+    public function testDeviceOidOverloadThreshold(): void
     {
-        $oid = $this->oidMap->deviceOid(DeviceMetric::OverloadRestriction, 1);
+        $oid = $this->oidMap->deviceOid(DeviceMetric::OverloadThreshold, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.1.1.9.1', $oid);
     }
 
@@ -128,15 +128,15 @@ class ApcAp8xxxOidMapTest extends TestCase
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.4.3.1.5.2', $oid);
     }
 
-    public function testOutletOidModuleIndex(): void
+    public function testOutletOidRowIndex(): void
     {
-        $oid = $this->oidMap->outletOid(OutletMetric::ModuleIndex, 1);
+        $oid = $this->oidMap->outletOid(OutletMetric::RowIndex, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.9.4.3.1.1.1', $oid);
     }
 
     public function testOutletOidPduIndex(): void
     {
-        $oid = $this->oidMap->outletOid(OutletMetric::PduIndex, 1);
+        $oid = $this->oidMap->outletOid(OutletMetric::ModuleId, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.9.4.3.1.2.1', $oid);
     }
 
@@ -148,7 +148,7 @@ class ApcAp8xxxOidMapTest extends TestCase
 
     public function testOutletOidIndex(): void
     {
-        $oid = $this->oidMap->outletOid(OutletMetric::Index, 1);
+        $oid = $this->oidMap->outletOid(OutletMetric::ReportedNumber, 1);
         $this->assertSame('.1.3.6.1.4.1.318.1.1.26.9.4.3.1.4.1', $oid);
     }
 
@@ -287,9 +287,9 @@ class ApcAp8xxxOidMapTest extends TestCase
         $this->assertSame(100.0, $this->oidMap->getDeviceDivisor(DeviceMetric::PowerFactor));
     }
 
-    public function testGetDeviceDivisorModuleIndex(): void
+    public function testGetDeviceDivisorRowIndex(): void
     {
-        $this->assertSame(1.0, $this->oidMap->getDeviceDivisor(DeviceMetric::ModuleIndex));
+        $this->assertSame(1.0, $this->oidMap->getDeviceDivisor(DeviceMetric::RowIndex));
     }
 
     public function testGetOutletDivisorName(): void
@@ -363,7 +363,7 @@ class ApcAp8xxxOidMapTest extends TestCase
     #[TestWith([5])]
     public function testResetRejectsInvalidDeviceRows(int $row): void
     {
-        $this->expectException(PduException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->oidMap->deviceEnergyResetOid($row);
     }
 }

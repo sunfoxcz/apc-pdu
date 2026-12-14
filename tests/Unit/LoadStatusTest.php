@@ -21,7 +21,7 @@ class LoadStatusTest extends TestCase
     {
         $cases = LoadStatus::cases();
 
-        $this->assertCount(5, $cases);
+        $this->assertCount(4, $cases);
         $this->assertContains(LoadStatus::Normal, $cases);
         $this->assertContains(LoadStatus::LowLoad, $cases);
         $this->assertContains(LoadStatus::NearOverload, $cases);
@@ -30,7 +30,7 @@ class LoadStatusTest extends TestCase
 
     public function testTryFromValidValues(): void
     {
-        $this->assertSame(LoadStatus::NotSupported, LoadStatus::tryFrom(5));
+        $this->assertNull(LoadStatus::tryFrom(5));
         $this->assertSame(LoadStatus::Normal, LoadStatus::tryFrom(2));
         $this->assertSame(LoadStatus::LowLoad, LoadStatus::tryFrom(1));
         $this->assertSame(LoadStatus::NearOverload, LoadStatus::tryFrom(3));

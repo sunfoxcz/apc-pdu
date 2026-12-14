@@ -51,6 +51,7 @@ services:
       - ./docs:/app/docs:ro
       - ./src:/app/src:ro
       - ./tests:/app/tests:ro
+      - ./tools:/app/tools:ro
       - composer-cache:/tmp/composer-cache
     command: vendor/bin/phpunit --testsuite Unit --fail-on-skipped
 

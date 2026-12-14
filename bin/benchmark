@@ -6,8 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use Sunfox\ApcPdu\ApcPdu;
-use Sunfox\ApcPdu\ApcPduFactory;
-use Sunfox\ApcPdu\DeviceMetric;
+use Sunfox\ApcPdu\ApcPduClient;
+use Sunfox\ApcPdu\SnmpBackend;
 
 // Load .env file if it exists
 $envFile = __DIR__ . '/../.env';
@@ -82,8 +82,8 @@ if ($useV1) {
     echo "APC PDU Benchmark (SNMPv1)\n";
     echo str_repeat('=', 70) . "\n\n";
 
-    $nativePdu = ApcPduFactory::snmpV1Native($host, $community);
-    $freedsxPdu = ApcPduFactory::snmpV1FreeDsx($host, $community);
+    $nativePdu = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::Native)->pdu();
+    $freedsxPdu = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::FreeDsx)->pdu();
 } else {
     $user = $options['user'] ?? getenv('PDU_SNMP_USER') ?: null;
     $authPass = $options['auth'] ?? getenv('PDU_SNMP_AUTH_PASS') ?: null;
@@ -98,8 +98,8 @@ if ($useV1) {
     echo "APC PDU Benchmark (SNMPv3)\n";
     echo str_repeat('=', 70) . "\n\n";
 
-    $nativePdu = ApcPduFactory::snmpV3Native($host, $user, $authPass, $privPass);
-    $freedsxPdu = ApcPduFactory::snmpV3FreeDsx($host, $user, $authPass, $privPass);
+    $nativePdu = ApcPduClient::snmpV3($host, $user, $authPass, $privPass, backend: SnmpBackend::Native)->pdu();
+    $freedsxPdu = ApcPduClient::snmpV3($host, $user, $authPass, $privPass, backend: SnmpBackend::FreeDsx)->pdu();
 }
 
 /**
@@ -141,42 +141,42 @@ printf("%-25s %10s %10s\n", 'Operation', 'Native', 'FreeDSx');
 echo str_repeat('-', 47) . "\n";
 
 // Single device metric
-$nativeTime = benchmark(fn() => $nativePdu->getDevice(DeviceMetric::Power));
-$freedsxTime = benchmark(fn() => $freedsxPdu->getDevice(DeviceMetric::Power));
+$nativeTime = benchmark(fn() => $nativePdu->getPower());
+$freedsxTime = benchmark(fn() => $freedsxPdu->getPower());
 printResult('Single device metric', $nativeTime, $freedsxTime);
 
 // All device metrics (batch)
-$nativeTime = benchmark(fn() => $nativePdu->getDeviceStatus());
-$freedsxTime = benchmark(fn() => $freedsxPdu->getDeviceStatus());
+$nativeTime = benchmark(fn() => $nativePdu->getStatus());
+$freedsxTime = benchmark(fn() => $freedsxPdu->getStatus());
 printResult('Device metrics (batch)', $nativeTime, $freedsxTime);
 
 // Single outlet metric
-$nativeTime = benchmark(fn() => $nativePdu->getOutlet(1)->getPower());
-$freedsxTime = benchmark(fn() => $freedsxPdu->getOutlet(1)->getPower());
+$nativeTime = benchmark(fn() => $nativePdu->outlet(1)->getPower());
+$freedsxTime = benchmark(fn() => $freedsxPdu->outlet(1)->getPower());
 printResult('Single outlet metric', $nativeTime, $freedsxTime);
 
 // All outlet metrics for one outlet (batch)
-$nativeTime = benchmark(fn() => $nativePdu->getOutlet(1)->getStatus());
-$freedsxTime = benchmark(fn() => $freedsxPdu->getOutlet(1)->getStatus());
+$nativeTime = benchmark(fn() => $nativePdu->outlet(1)->getStatus());
+$freedsxTime = benchmark(fn() => $freedsxPdu->outlet(1)->getStatus());
 printResult('Outlet metrics (batch)', $nativeTime, $freedsxTime);
 
 function readAllOutlets(ApcPdu $pdu): void
 {
-    foreach ($pdu->getAllOutlets() as $outlet) {
+    foreach ($pdu->outlets() as $outlet) {
         $outlet->getStatus();
     }
 }
 
-// All outlets (24 batch requests)
+// All outlets
 $nativeTime = benchmark(fn() => readAllOutlets($nativePdu), 3);
 $freedsxTime = benchmark(fn() => readAllOutlets($freedsxPdu), 3);
-printResult('All 24 outlets', $nativeTime, $freedsxTime);
+printResult('All outlets', $nativeTime, $freedsxTime);
 
 // Full status
-$nativeTime = benchmark(fn() => $nativePdu->getFullStatus(), 3);
-$freedsxTime = benchmark(fn() => $freedsxPdu->getFullStatus(), 3);
-printResult('Full PDU status', $nativeTime, $freedsxTime);
+$nativeTime = benchmark(fn() => $nativePdu->getSnapshot(), 3);
+$freedsxTime = benchmark(fn() => $freedsxPdu->getSnapshot(), 3);
+printResult('PDU snapshot', $nativeTime, $freedsxTime);
 
 echo str_repeat('-', 47) . "\n";
-echo "\nNative:  PHP SNMP extension (ext-snmp), one request per OID\n";
-echo "FreeDSx: Pure PHP library (freedsx/snmp), one request per batch\n";
+echo "\nNative:  PHP SNMP extension (ext-snmp), array GETs\n";
+echo "FreeDSx: Pure PHP library (freedsx/snmp), batched GETs\n";

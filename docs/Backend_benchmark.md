@@ -11,6 +11,8 @@ every outlet. We compared SNMPv3 backends and batch sizes to find a way to meet 
 Reuse one session per PDU for the whole sample, set a 3-second timeout and disable retries.
 Across four AP8653 units polled in parallel, this took a median of **3.902 seconds** per round.
 Native with four outlets per GET also returned every reading, with a median of **4.122 seconds**.
+For reads that include names and links, see the separate
+[inventory and snapshot measurements](#inventory-and-snapshot-gets-on-one-ap8653).
 
 ## Backends and workload
 
@@ -21,8 +23,9 @@ Native with four outlets per GET also returned every reading, with a median of *
 | Binary (`binary`) | Net-SNMP command-line tools [snmpget](https://www.net-snmp.org/docs/man/snmpget.html) and [snmpbulkget](https://www.net-snmp.org/docs/man/snmpbulkget.html) | 5.9.4.pre2 |
 
 We used PHP 8.2.36, SNMPv3 `authPriv` with SHA and AES, and Network Port Sharing row 1.
-The [telemetry benchmark](../bin/benchmark-telemetry) implements the batching strategies
-described here. Selecting a backend in the library alone does not enable these strategies.
+The `bin/benchmark-telemetry` command now runs the library profiles.
+The historical trials below predate automatic capability discovery. Add one three-OID GET
+to the first sample on a new instance. These timings do not measure the new release.
 
 Each sample covers **102 distinct object identifiers (OIDs)**.
 
@@ -94,9 +97,79 @@ the slowest sample took 4.431 s and the longest individual GETBULK took 2.552 s.
 Native also completed 20/20 single-PDU samples with a three-second timeout and no retries
 (median 3.348 s). These separate runs used different sampling schedules.
 
+## Inventory and snapshot GETs on one AP8653
+
+**Start with four outlets per inventory GET and two per snapshot GET.** Both backends
+returned every expected value for all 24 outlets with these sizes. Longer names and
+links increase the encoded response size, so the 48 values per telemetry GETBULK
+are a poor sizing rule for these profiles.
+
+On 2026-12-14 we used a temporary read-only probe with the benchmark transports at
+revision `94077ea`. We tested the planned OID groups directly, ahead of the public
+`getInventory()` and `getSnapshot()` methods. The AP8653 ran rPDU firmware 7.1.4
+on NPS row 1 with 24 metered and switched outlets. We used PHP 8.2.36, SNMPv3
+`authPriv` with SHA and AES, a three-second timeout and zero retries.
+
+- Inventory requested the reported number, name, receptacle type, external link and
+  three load thresholds per outlet. The first batch also checked the outlet count.
+- Snapshot requested all 17 device metrics separately, then 13 status metrics per
+  outlet plus the shared outlet energy reset time once per batch.
+
+### Response sizes
+
+Using FreeDSx 0.5.3, we increased each group one outlet at a time starting at outlet 1.
+Each inventory trial included the count. Sizes are encoded SNMP messages measured
+before decoding, excluding UDP and IP headers.
+
+| Outlets | Inventory OIDs | Inventory response | Snapshot outlet OIDs | Snapshot outlet response |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 8 | 339 B | 14 | 533 B |
+| 2 | 15 | 536 B | 27 | 900 B |
+| 3 | 22 | 729 B | 40 | 1,268 B |
+| 4 | 29 | 918 B | 53 | FreeDSx runtime exception |
+| 5 | 36 | 1,111 B | — | — |
+| 6 | 43 | 1,304 B | — | — |
+| 7 | 50 | `tooBig` (121 B, zero values) | — | — |
+
+Only the inventory failure confirmed `tooBig`. The snapshot exception left the cause
+undetermined. The largest complete responses give a lower bound on what this device
+can return. The exact byte limit remains unknown.
+
+### Coverage across all 24 outlets
+
+Each row shows one complete pass. We checked the exact OID set, parsed the readings,
+verified outlet numbers and compared the repeated reset times. Each pass used a
+session warmed by a separate three-OID capabilities GET. Calls and summed read times
+exclude that GET, discovery and the 300 ms pauses between calls. Snapshot totals
+include the device GET (567 B on FreeDSx). The size ranges cover outlet batches only.
+
+| Backend | Profile | Outlets per batch | PHP calls | Values returned | Outlet responses | Read time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| FreeDSx | Inventory | 6 | 4 | 169 | 1,271–1,304 B | 3.286 s |
+| FreeDSx | Inventory | 4 | 6 | 169 | 890–918 B | 2.254 s |
+| FreeDSx | Snapshot | 3 | 9 | 337 | 1,257–1,268 B | 6.789 s |
+| FreeDSx | Snapshot | 2 | 13 | 341 | 895–907 B | 8.160 s |
+| Native, `max_oids=29` | Inventory | 4 | 6 | 169 | — | 3.234 s |
+| Native, `max_oids=29` | Snapshot | 2 | 13 | 341 | — | 6.751 s |
+| Native, `max_oids=24` | Inventory | 3 | 8 | 169 | — | 2.908 s |
+| Native, `max_oids=24` | Snapshot | 1 | 25 | 353 | — | 9.111 s |
+
+All snapshots covered 330 distinct OIDs. Smaller batches repeat the shared reset
+check more often. Native response sizes and packet counts were unavailable. With
+`max_oids=24`, a separate four-outlet inventory run stopped on the first 29-OID call
+with a timeout or connection error. The cause is unknown.
+
+The longest observed name was 9 bytes and the longest link was 23 bytes. At four
+and two outlets respectively, the largest responses were 386 B and 361 B smaller
+than the largest successful responses for each profile. This leaves room for longer
+strings but cannot guarantee success for every configuration. Keep coverage checks
+and split a batch if the agent returns `tooBig`.
+
 ## Running the comparison
 
-Run the following commands from the repository root with the chosen backend installed.
+Run `composer install` in the repository root with development dependencies enabled.
+Composer loads the benchmark classes from `tools/telemetry/` through `autoload-dev`.
+Enable `ext-snmp` for Native runs.
 Each command reads one authorized AP8653. Review the target and request load first.
 For a preview without network access, replace `--live` with `--dry-run`.
 
@@ -106,14 +179,21 @@ in the process environment. Supply `PDU_SNMP_USER`, `PDU_SNMP_AUTH_PASS` and
 itself. Use `--allow-bulk` only if GETBULK is authorized.
 
 ```sh
-php bin/benchmark-telemetry --live --backend=freedsx --layout=bulk --allow-bulk \
-  --bulk-columns=4 --size=12 --timeout=3 --retries=0 --call-budget=4 --seconds=20
+php bin/benchmark-telemetry --live --backend=freedsx --allow-bulk \
+  --timeout=3 --retries=0 --call-budget=5 --seconds=20
 
-php bin/benchmark-telemetry --live --backend=native --layout=rows --size=4 \
-  --max-oids=24 --timeout=3 --retries=0 --call-budget=7 --seconds=20
+php bin/benchmark-telemetry --live --backend=native \
+  --timeout=3 --retries=0 --call-budget=8 --seconds=20
 ```
 
-The call budget limits transport calls. An in-flight request can finish after the time
+The call budget limits adapter attempts including capabilities, retries and repairs.
+For a second sample on the same instance add `--warm` and allow at least 9 calls
+for FreeDSx or 15 for Native. A dry run uses simulated metrics. Its durations do
+not estimate device performance. In live FreeDSx runs, `dataRequests` and
+`discoveryRequests` count entries into the send path. Native exposes neither count.
+Use `--profile=inventory`, `--profile=identity` or `--profile=snapshot` for separate trials.
+
+An in-flight request can finish after the time
 budget expires. Check the JSONL output for coverage and reset consistency before
 comparing timings. Exclude incomplete samples from totals that require all outlets.
 

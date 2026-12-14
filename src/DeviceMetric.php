@@ -9,8 +9,8 @@ namespace Sunfox\ApcPdu;
  */
 enum DeviceMetric: string
 {
-    case ModuleIndex = 'module_index';
-    case PduIndex = 'pdu_index';
+    case RowIndex = 'row_index';
+    case ModuleId = 'module_id';
     case Name = 'name';
     case LoadStatus = 'load_status';
     case Power = 'power';
@@ -25,13 +25,13 @@ enum DeviceMetric: string
     case PhaseCount = 'phase_count';
     case LowLoadThreshold = 'low_load_threshold';
     case NearOverloadThreshold = 'near_overload_threshold';
-    case OverloadRestriction = 'overload_restriction';
+    case OverloadThreshold = 'overload_threshold';
 
     public function unit(): string
     {
         return match ($this) {
-            self::ModuleIndex,
-            self::PduIndex,
+            self::RowIndex,
+            self::ModuleId,
             self::Name,
             self::LoadStatus,
             self::PeakPowerTimestamp,
@@ -46,7 +46,7 @@ enum DeviceMetric: string
             self::PowerFactor => '',
             self::LowLoadThreshold,
             self::NearOverloadThreshold,
-            self::OverloadRestriction => '0.1 kW',
+            self::OverloadThreshold => 'W',
         };
     }
 
@@ -69,14 +69,14 @@ enum DeviceMetric: string
     public function isInteger(): bool
     {
         return match ($this) {
-            self::ModuleIndex,
-            self::PduIndex,
+            self::RowIndex,
+            self::ModuleId,
             self::LoadStatus,
             self::OutletCount,
             self::PhaseCount,
             self::LowLoadThreshold,
             self::NearOverloadThreshold,
-            self::OverloadRestriction => true,
+            self::OverloadThreshold => true,
             default => false,
         };
     }
