@@ -25,6 +25,16 @@ use Sunfox\ApcPdu\WriteUnconfirmedException;
 
 final class BackendTest extends TestCase
 {
+    #[TestWith(['snmpV1'])]
+    #[TestWith(['snmpV3'])]
+    public function testDefaultTimeoutAndRetries(string $factory): void
+    {
+        $timeout = new \ReflectionParameter([ApcPduClient::class, $factory], 'timeout');
+        $retries = new \ReflectionParameter([ApcPduClient::class, $factory], 'retries');
+        self::assertSame(3_000_000, $timeout->getDefaultValue());
+        self::assertSame(0, $retries->getDefaultValue());
+    }
+
     public function testBackendSelectionAndRedaction(): void
     {
         $clients = [

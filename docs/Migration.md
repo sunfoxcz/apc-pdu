@@ -46,7 +46,10 @@ $outlet = $pdu->outlet($n);
 
 Remove `PduOutletMetric` and implement the [new provider interfaces](Development.md#custom-providers)
 for custom adapters. Remove the old outlet-count argument before updating positional calls.
-The default timeout is one second in microseconds. The operation budget uses milliseconds.
+The default timeout increased from one to three seconds (`3_000_000` microseconds).
+Read retries now default to zero. Pass `retries: 3` to restore the previous retry count.
+The operation budget uses milliseconds. If less than one timeout remains in the budget,
+the library skips the attempt. Set a shorter explicit timeout for tighter budgets.
 
 | Old metric | New metric and key |
 | --- | --- |

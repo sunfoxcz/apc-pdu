@@ -22,8 +22,8 @@ $pdu = $client->pdu();
 ```
 
 For SNMPv1 use `$client = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::Native);`.
-The default community is `public`. Both constructors default to `timeout: 1_000_000` microseconds,
-`retries: 3` additional read attempts and `SnmpBackend::Auto`. The timeout must be positive
+The default community is `public`. Both constructors default to `timeout: 3_000_000` microseconds,
+`retries: 0` and `SnmpBackend::Auto`. The timeout must be positive
 and the retry count nonnegative. Writes receive one attempt. A timeout does not trigger a backend change.
 
 `retries` applies per failed read batch when the provider throws `TimeoutException` or
@@ -32,6 +32,10 @@ library makes one attempt per planned batch. The reader never fetches missing fi
 or repeats a short response. A reported `tooBig` fails the batch. Native can split a GET inside
 [PHP's SNMP extension](https://github.com/php/php-src/blob/PHP-8.2/ext/snmp/snmp.c#L545-L551),
 so one provider call can still produce several network requests.
+
+Enable retries explicitly when a delayed reading is useful. With `retries: 3`, three timeouts
+before a successful read can add about nine seconds between outlet groups. For [minute
+telemetry](Telemetry.md), keep the default to limit the time between readings.
 
 Auto prefers `freedsx/snmp` (at least 0.5.3), then `ext-snmp`. Explicit choices require the
 selected backend. Missing dependencies raise `SnmpFreeDsxNotFoundException`,

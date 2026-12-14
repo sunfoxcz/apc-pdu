@@ -16,6 +16,8 @@ use Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider;
 
 final readonly class ApcPduClient
 {
+    private const DEFAULT_TIMEOUT_MICROS = 3_000_000;
+
     public string $host;
 
     private function __construct(
@@ -33,8 +35,8 @@ final readonly class ApcPduClient
     public static function snmpV1(
         string $host,
         #[SensitiveParameter] string $community = 'public',
-        int $timeout = 1000000,
-        int $retries = 3,
+        int $timeout = self::DEFAULT_TIMEOUT_MICROS,
+        int $retries = 0,
         SnmpBackend $backend = SnmpBackend::Auto,
     ): self {
         $backend = self::select($backend, $timeout, $retries);
@@ -48,8 +50,8 @@ final readonly class ApcPduClient
         #[SensitiveParameter] string $privPassphrase = '',
         string $authProtocol = 'SHA',
         string $privProtocol = 'AES',
-        int $timeout = 1000000,
-        int $retries = 3,
+        int $timeout = self::DEFAULT_TIMEOUT_MICROS,
+        int $retries = 0,
         SnmpBackend $backend = SnmpBackend::Auto,
     ): self {
         if ($privPassphrase !== '' && $authPassphrase === '') {
