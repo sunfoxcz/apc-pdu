@@ -49,7 +49,7 @@
         "test": "phpunit",
         "test-integration": "phpunit --group integration",
         "test-unit": "phpunit --exclude-group integration",
-        "phpstan": "phpstan analyse src tests --level=5",
+        "phpstan": "phpstan analyse src tests --level=5 --memory-limit=512M",
         "phpcs": "phpcs",
         "phpcbf": "phpcbf"
     },

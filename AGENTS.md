@@ -23,8 +23,11 @@ composer phpcs
 ```
 
 For a focused test, pass its file to PHPUnit, e.g. `vendor/bin/phpunit tests/Unit/Protocol/Snmp/ApcAp8xxxOidMapTest.php`.
-Docker alternatives are `docker compose run --rm unit`, `docker compose run --rm phpstan` and
-`docker compose run --rm phpcs`. The default PHPUnit suite is `Unit`.
+Run `bin/test-matrix` to test every PHP version in CI locally with Docker Compose.
+Use `docker compose run --rm unit` for PHP 8.2 or prefix it with `PHP_VERSION=8.6` to select a version.
+Keep the versions in `bin/test-matrix` and `.github/workflows/ci.yml` in sync.
+Run `docker compose run --rm phpstan` and `docker compose run --rm phpcs` for the other checks.
+The default PHPUnit suite is `Unit`.
 
 ## API and protocols
 

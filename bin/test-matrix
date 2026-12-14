@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+failed=""
+# Keep the versions in sync with .github/workflows/ci.yml.
+for version in 8.2 8.3 8.4 8.5 8.6; do
+    printf '\n== PHP %s ==\n' "$version"
+    if ! PHP_VERSION="$version" docker compose run --rm -T unit; then
+        failed="$failed $version"
+    fi
+done
+
+if [ -n "$failed" ]; then
+    echo "Unit tests failed on PHP:$failed" >&2
+    exit 1
+fi

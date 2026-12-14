@@ -328,11 +328,32 @@ Review changes in `src/Protocol/Snmp/Mib/` against the [OID reference](docs/APC_
 Check the object counts and numeric OIDs in the tests before committing the MIB and both enums together.
 Keep numeric expectations independent of the generated code.
 
-### Running Tests with Docker
+### Running the PHP test matrix
+
+[GitHub Actions](.github/workflows/ci.yml) runs the Unit suite on PHP 8.2, 8.3, 8.4, 8.5 and 8.6
+on pushes, pull requests and manual runs. The PHP 8.2 job also checks the generated MIB enums,
+PHPStan and PSR-12. CI never runs the hardware suite.
+
+To run the same unit tests locally, use Docker Compose with
+[inline Dockerfile support](https://docs.docker.com/reference/compose-file/build/#dockerfile_inline).
+The first run builds an image for each PHP version. Each run installs FreeDSx and the test tools
+in a fresh container with `ext-snmp` enabled, leaving your local `vendor/` and `composer.lock` untouched.
+No `.env` file or PDU is required.
 
 ```bash
-# Run unit tests without device credentials
+# Run all five PHP versions, even if one fails
+bin/test-matrix
+
+# Run a single version (defaults to PHP 8.2)
 docker compose run --rm unit
+PHP_VERSION=8.6 docker compose run --rm unit
+```
+
+### Other Docker commands
+
+```bash
+# Check generated MIB enums
+docker compose run --rm unit php bin/generate-mib-enums --check
 
 # Run PHPStan analysis
 docker compose run --rm phpstan

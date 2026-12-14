@@ -1,72 +1,81 @@
+x-php: &php
+  image: apc-pdu-php:${PHP_VERSION:-8.2}
+  pull_policy: never
+  build:
+    dockerfile_inline: |
+      FROM php:${PHP_VERSION:-8.2}-cli
+      RUN apt-get update \
+          && apt-get install -y --no-install-recommends libsnmp-dev libonig-dev unzip git \
+          && if ! php -m | grep -qx mbstring; then docker-php-ext-install -j4 mbstring; fi \
+          && docker-php-ext-install snmp \
+          && rm -rf /var/lib/apt/lists/*
+      COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+      WORKDIR /app
+      RUN chmod 1777 /app && mkdir -m 1777 /tmp/composer-cache
+  user: "${UID:-1000}:${GID:-1000}"
+  environment:
+    COMPOSER_CACHE_DIR: /tmp/composer-cache
+  volumes:
+    - .:/app
+    - composer-cache:/tmp/composer-cache
+  entrypoint:
+    - /bin/sh
+    - -c
+    - |
+      composer install --no-interaction --no-progress > /tmp/install.log 2>&1 || {
+        cat /tmp/install.log >&2
+        exit 1
+      }
+      exec "$$@"
+    - --
+
+x-live: &live
+  <<: *php
+  profiles: [live]
+  env_file:
+    - .env
+
 services:
   php:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
+    <<: *live
     network_mode: host
-    volumes:
-      - .:/app
-    env_file:
-      - .env
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
     command: vendor/bin/phpunit
 
-  # Run only unit tests
   unit:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
+    <<: *php
+    # Resolve dependencies for this PHP version without touching the host's vendor or lock file.
     volumes:
-      - .:/app
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
-    command: vendor/bin/phpunit --testsuite Unit
+      - ./composer.json:/app/composer.json:ro
+      - ./phpunit.xml:/app/phpunit.xml:ro
+      - ./bin:/app/bin:ro
+      - ./docs:/app/docs:ro
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - composer-cache:/tmp/composer-cache
+    command: vendor/bin/phpunit --testsuite Unit --fail-on-skipped
 
-  # Run only integration tests (requires .env with PDU credentials)
   integration:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
+    <<: *live
     network_mode: host
-    volumes:
-      - .:/app
-    env_file:
-      - .env
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
     command: vendor/bin/phpunit --testsuite Integration
 
-  # Interactive shell for debugging
   shell:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
-    volumes:
-      - .:/app
-    env_file:
-      - .env
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
+    <<: *live
     command: /bin/bash
     stdin_open: true
     tty: true
 
-  # Run PHPStan analysis
   phpstan:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
-    volumes:
-      - .:/app
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
-    command: vendor/bin/phpstan analyse src tests --level=5 --memory-limit=512M
+    <<: *php
+    command: composer phpstan
 
-  # Run PHP_CodeSniffer (PSR-12 check)
   phpcs:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
-    volumes:
-      - .:/app
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
+    <<: *php
     command: vendor/bin/phpcs
 
-  # Run PHP Code Beautifier and Fixer (auto-fix PSR-12 violations)
   phpcbf:
-    build: .
-    user: "${UID:-1000}:${GID:-1000}"
-    volumes:
-      - .:/app
-    entrypoint: ["/bin/sh", "-c", "composer install --quiet && exec \"$$@\"", "--"]
+    <<: *php
     command: vendor/bin/phpcbf
+
+volumes:
+  composer-cache:
