@@ -26,6 +26,13 @@ The default community is `public`. Both constructors default to `timeout: 1_000_
 `retries: 3` additional read attempts and `SnmpBackend::Auto`. The timeout must be positive
 and the retry count nonnegative. Writes receive one attempt. A timeout does not trigger a backend change.
 
+`retries` applies per failed read batch when the provider throws `TimeoutException` or
+`ConnectionException`. Each retry must fit the remaining time budget. With `retries: 0` the
+library makes one attempt per planned batch. The reader never fetches missing fields separately
+or repeats a short response. A reported `tooBig` fails the batch. Native can split a GET inside
+[PHP's SNMP extension](https://github.com/php/php-src/blob/PHP-8.2/ext/snmp/snmp.c#L545-L551),
+so one provider call can still produce several network requests.
+
 Auto prefers `freedsx/snmp` (at least 0.5.3), then `ext-snmp`. Explicit choices require the
 selected backend. Missing dependencies raise `SnmpFreeDsxNotFoundException`,
 `SnmpNativeNotFoundException` or, for Auto, `NoSnmpClientAvailableException`.

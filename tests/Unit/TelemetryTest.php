@@ -218,28 +218,67 @@ final class TelemetryTest extends TestCase
         );
     }
 
-    public function testRepairAnOutletMeasurementThenRecheckSharedReset(): void
+    public function testMissingMeasurementStaysMissingEvenWithRetries(): void
     {
-        $provider = new FakeProvider(4);
+        $provider = new FakeProvider(4, new ReadOptions(retries: 3));
         $provider->respond = static function ($batch, $values, $call) {
             if ($call === 3) {
-                unset($values[1]);
+                unset($values[0]);
+                $values[1] = 1.2;
+                $values[3] = PowerState::On;
             }
             return $values;
         };
-        $sample = ApcPduClient::fromProvider($provider)->pdu()->getTelemetry();
-        self::assertTrue($sample->isComplete);
-        self::assertNull($sample->outlets[1]->measuredAt);
-        self::assertSame(O::Current, $sample->batches[3]->accepted[0]->metric);
-        self::assertSame(O::EnergyStartTime, $sample->batches[4]->accepted[0]->metric);
-        self::assertCount(5, $sample->batches);
+        $sample = ApcPduClient::fromProvider($provider)->pdu()->getTelemetry(allowPartial: true);
+        self::assertFalse($sample->isComplete);
+        self::assertCount(1, $sample->errors);
+        self::assertSame([O::Power], $sample->errors[0]->metrics);
+        self::assertNull($sample->outlets[1]->powerW);
+        self::assertSame(1.2, $sample->outlets[1]->currentA);
+        self::assertSame(PowerState::On, $sample->outlets[1]->state);
+        self::assertSame($sample->batches[2]->measuredAt, $sample->outlets[1]->measuredAt);
+        self::assertCount(3, $provider->reads);
+    }
+
+    #[TestWith(['getTelemetry', false])]
+    #[TestWith(['getSnapshot', false])]
+    #[TestWith(['getTelemetry', true])]
+    public function testMissingResetInFirstOutletBatchCannotBeRepaired(string $method, bool $partial): void
+    {
+        $provider = new FakeProvider(8, new ReadOptions(retries: 2));
+        $provider->respond = static function (ReadBatch $batch, array $values, int $call) {
+            foreach ($batch->fields as $i => $field) {
+                if ($field->metric === O::EnergyStartTime && $call === 3) {
+                    unset($values[$i]);
+                }
+            }
+            return $values;
+        };
+        $pdu = ApcPduClient::fromProvider($provider)->pdu();
+        if (!$partial) {
+            try {
+                $pdu->$method();
+                self::fail('A missing initial reset check must fail a strict read.');
+            } catch (InvalidResponseException) {
+                self::assertCount(3, $provider->reads);
+            }
+            return;
+        }
+        $sample = $pdu->getTelemetry(allowPartial: true);
+        self::assertCount(4, $provider->reads);
+        self::assertFalse($sample->isComplete);
+        self::assertSame(ResetStatus::Unverified, $sample->outletsResetStatus);
+        self::assertNull($sample->outletsEnergyStartTime);
+        self::assertSame('outletsReset', $sample->errors[0]->operation);
+        self::assertSame(0.0, $sample->outlets[1]->powerW);
+        self::assertSame(0.0, $sample->outlets[8]->powerW);
     }
 
     public function testAValidFinalTimeCannotReplaceMissingInitialCheck(): void
     {
         $provider = new FakeProvider(options: new ReadOptions(bulkRows: 12));
         $provider->respond = static function ($batch, $values, $call) {
-            if ($call === 2 || $call === 3) {
+            if ($call === 2) {
                 array_pop($values);
             }
             return $values;
@@ -248,8 +287,26 @@ final class TelemetryTest extends TestCase
         self::assertFalse($sample->isComplete);
         self::assertNull($sample->outletsEnergyStartTime);
         self::assertSame(ResetStatus::Unverified, $sample->outletsResetStatus);
-        self::assertSame([3, 6, 1, 48, 48, 1], array_map(fn($b) => count($b->fields), $provider->reads));
+        self::assertSame([3, 6, 48, 48, 1], array_map(fn($b) => count($b->fields), $provider->reads));
         self::assertSame('outletsReset', $sample->errors[0]->operation);
+    }
+
+    public function testLaterConflictingTimesProveAChangeDespiteMissingFirstCheck(): void
+    {
+        $provider = new FakeProvider(12);
+        $provider->respond = static function (ReadBatch $batch, array $values, int $call) {
+            if ($call === 2) {
+                array_pop($values);
+            } elseif ($call === 4) {
+                $values[count($batch->fields) - 1] = 'new time';
+            }
+            return $values;
+        };
+        $sample = ApcPduClient::fromProvider($provider)->pdu()->getTelemetry(includeDevice: false, allowPartial: true);
+        self::assertCount(4, $provider->reads);
+        self::assertFalse($sample->isComplete);
+        self::assertSame(ResetStatus::Changed, $sample->outletsResetStatus);
+        self::assertNull($sample->outletsEnergyStartTime);
     }
 
     public function testExplicitEnergySelectionDoesNotCheckContinuity(): void

@@ -23,7 +23,6 @@ use Sunfox\ApcPdu\Protocol\ConfiguredProvider;
 use Sunfox\ApcPdu\Protocol\Field;
 use Sunfox\ApcPdu\Protocol\Property;
 use Sunfox\ApcPdu\Protocol\ReadBatch;
-use Sunfox\ApcPdu\Protocol\TooBigException;
 use Sunfox\ApcPdu\ResetStatus;
 use Sunfox\ApcPdu\TimeoutException;
 use Sunfox\ApcPdu\UnsupportedOperationException;
@@ -43,7 +42,6 @@ final class Series
     /** @var list<ReadError> */
     public array $errors = [];
     private array $measured = [];
-    private array $limits = [];
     /** Longest observed string by metric in this series, used only to size subsequent GETs. */
     private array $lengths = [];
     private array $resets = [];
@@ -51,8 +49,6 @@ final class Series
     private bool $hasMeasurement = false;
     private array $hasReading = [];
     private ?PduException $stopped = null;
-    private int $lastOutletBatch = -1;
-    private int $lastResetBatch = -1;
 
     public function __construct(
         private readonly DeviceContext $context,
@@ -103,33 +99,21 @@ final class Series
         foreach ($plan as $batch) {
             $this->execute($batch);
         }
-        // A repaired measurement may fall after the final in-batch observation.
-        if (
-            isset($batch) && in_array($batch->operation, ['snapshot', 'telemetry'], true)
-            && $this->lastResetBatch >= 0 && $this->lastOutletBatch > $this->lastResetBatch
-            && !$this->missedReset
-        ) {
-            $this->execute($this->context->planner->device($batch->operation, [OutletMetric::EnergyStartTime]));
-        }
     }
 
-    private function execute(ReadBatch $batch, bool $repair = false): void
+    private function execute(ReadBatch $batch): void
     {
-        $kind = $batch->operation . ($batch->outletCount !== null ? '-outlets' : '-device');
-        $size = count($batch->fields);
-        $limit = $this->limits[$kind] ?? PHP_INT_MAX;
-        if ($size > $limit || $this->longResponse($batch)) {
-            $split = min($limit, intdiv($size + 1, 2));
+        if ($this->longResponse($batch)) {
+            $size = count($batch->fields);
             // Splitting the first in-batch check must still bracket the measurements.
             if (
-                !$repair && $this->lastResetBatch < 0 && !$this->missedReset
-                && in_array($batch->operation, ['snapshot', 'telemetry'], true)
+                $batch->operation === 'snapshot' && !$this->resets
                 && $batch->fields[$size - 1]->metric === OutletMetric::EnergyStartTime
             ) {
                 $this->execute($this->context->planner->device($batch->operation, [OutletMetric::EnergyStartTime]));
             }
-            foreach (array_chunk($batch->fields, $split) as $fields) {
-                $this->execute($batch->subset($fields), $repair);
+            foreach (array_chunk($batch->fields, intdiv($size + 1, 2)) as $fields) {
+                $this->execute($batch->subset($fields));
             }
             return;
         }
@@ -154,11 +138,6 @@ final class Series
                 $values = $this->context->provider->read($batch);
             } catch (PduException $cause) {
                 $this->record($batch, $utc, $start, [], $cause);
-                if ($cause instanceof TooBigException && $size > 1) {
-                    $this->limits[$kind] = intdiv($size + 1, 2);
-                    $this->execute($batch, $repair);
-                    return;
-                }
                 if (
                     ($cause instanceof TimeoutException || $cause instanceof ConnectionException)
                     && $attempt++ < $options->retries
@@ -171,10 +150,10 @@ final class Series
             break;
         }
 
-        $missing = $accepted = $invalid = [];
+        $accepted = $invalid = [];
         foreach ($batch->fields as $offset => $field) {
             if (!array_key_exists($offset, $values)) {
-                $missing[] = $field;
+                $invalid[] = [$field, $this->invalid($batch, $field)];
                 continue;
             }
             $value = $values[$offset];
@@ -187,22 +166,9 @@ final class Series
                 $accepted[] = $field;
             }
         }
-        $failure = $invalid[0][1] ?? ($missing ? $this->invalid($batch, $missing[0]) : null);
-        $this->record($batch, $utc, $start, $accepted, $failure);
+        $this->record($batch, $utc, $start, $accepted, $invalid[0][1] ?? null);
         foreach ($invalid as [$field, $cause]) {
             $this->fail($batch, $field, $cause);
-        }
-        if (!$missing) {
-            return;
-        }
-        if ($repair) {
-            foreach ($missing as $field) {
-                $this->fail($batch, $field, $this->invalid($batch, $field));
-            }
-            return;
-        }
-        foreach (array_chunk($missing, 24) as $fields) {
-            $this->execute($batch->subset($fields), true);
         }
     }
 
@@ -241,7 +207,6 @@ final class Series
         $id = count($this->batches);
         if ($metric === OutletMetric::EnergyStartTime) {
             $this->resets[] = $value;
-            $this->lastResetBatch = $id;
             if ($batch->operation === 'snapshot' && $this->resets[0] !== $value) {
                 throw new InvalidResponseException("Incompatible outlet reset times on PDU $batch->pduIndex.");
             }
@@ -263,7 +228,6 @@ final class Series
                 $this->lengths[$metric->value] = max($this->lengths[$metric->value] ?? 0, strlen($value));
             }
             $this->outlets[$number][$metric->value] = $value;
-            $this->lastOutletBatch = $id;
         }
         if ($batch->operation === 'telemetry' && $value !== null) {
             $this->measured[$number ?? 0][$id] = true;

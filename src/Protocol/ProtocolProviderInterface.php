@@ -13,7 +13,7 @@ interface ProtocolProviderInterface
     public function getHost(): string;
 
     /**
-     * Return converted values by offset in $batch->fields. A missing offset requests repair.
+     * Return converted values by offset in $batch->fields. A missing offset is a read error.
      * Return null for explicit unavailability, an exception for an individual failure,
      * or throw for a failed batch. Never retry internally.
      *

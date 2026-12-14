@@ -122,7 +122,7 @@ final class SnmpProvider implements ConfiguredProvider, WritableProtocolProvider
                 $values[$offset] = new InvalidResponseException("Invalid response for $label.", 0, $cause);
             }
         }
-        // A column transition or foreign instance cannot fill a gap. Let the reader repair it.
+        // A column transition or foreign instance cannot fill a gap in the requested OIDs.
         if ($unexpected && count($values) === count($expected)) {
             throw new InvalidResponseException("Unexpected additional OID during $operation.");
         }

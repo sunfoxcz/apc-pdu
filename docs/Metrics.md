@@ -81,7 +81,7 @@ as whole watts. A raw device threshold of 29 means 2900 W. An outlet threshold o
 A snapshot reads device status again and every outlet status, including hardware peaks.
 It records UTC `startedAt` and `finishedAt`. An inconsistent shared reset check fails the
 snapshot. For all batch selections, inventory, snapshots and telemetry, `timeBudgetMs`
-is an optional positive budget including setup, capabilities, retries and repairs. A pending
+is an optional positive budget including setup, capabilities and retries. A pending
 system call can overrun it. Without a budget each attempt has its own timeout.
 
 ## Handle failures
@@ -91,7 +91,7 @@ system call can overrun it. Without a budget each attempt has its own timeout.
 | Zero watts or empty name | `0.0` or `''` | Same valid value |
 | Unavailable device power factor, load code 5 or timestamp `notsupported` | `null` | `null` with no error |
 | Zero switched outlets | `getState()` throws `UnsupportedOperationException` | `state` is `null`, `unsupportedMetrics` includes `OutletMetric::State` |
-| Invalid value or missing expected OID after repair | `InvalidResponseException` | Strict reads throw. Partial telemetry keeps valid fields and reports errors. |
+| Invalid value or missing expected OID | `InvalidResponseException` | Strict reads throw. Partial telemetry keeps valid fields and reports errors. |
 | Access denied | `AccessDeniedException` | Strict reads throw. Partial telemetry reports affected fields. |
 
 Protocol errors extend `PduException`. `ConnectionException` identifies a connection

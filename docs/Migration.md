@@ -86,6 +86,8 @@ marker yields `null` without an error. A known unsupported operation throws on e
 selection and is listed in `unsupportedMetrics` in an aggregate. Never infer off from a missing state.
 An invalid selection raises `InvalidArgumentException`. Missing responses, access denials and
 timeouts raise [typed protocol errors](Metrics.md#handle-failures) in strict reads.
+The reader no longer fills gaps with later GETs or splits a failed batch after `tooBig`.
+Use partial telemetry to retain available values and report gaps from the original response.
 If the outlet count changes or inventory reports an unexpected outlet number, discard the PDU
 and its handles and reselect the row.
 

@@ -38,8 +38,8 @@ pairs a `DeviceMetric`, `OutletMetric` or `Protocol\Property` with an optional l
 `outletNumber`. Shared outlet reset observations have no outlet number.
 
 Return values in public units and types keyed by field offset. Return explicit `null`
-for documented unavailability, omit an offset to request repair, return a `PduException`
-for a failed field, or throw one for a failed batch. The three capability fields are
+for documented unavailability, return a `PduException` for a failed field, or throw one for
+a failed batch. A missing offset is a read error. The three capability fields are
 `DeviceMetric::OutletCount`, `Property::MeteredOutletCount` and `Property::SwitchedOutletCount`.
 For example, this adapter handles capabilities and a switch-state query.
 
@@ -77,7 +77,7 @@ $state = ApcPduClient::fromProvider($provider)->pdu()->outlet(5)->getState();
 
 Implement `WritableProtocolProviderInterface` to provide `reset()` and `writeOutlet()`.
 `ConfiguredProvider` supplies read timeouts, retries, a clock, optional bulk sizing
-and observed send counts. The common reader owns retry and recovery decisions.
+and observed send counts. The common reader owns [batch retries](Connection.md).
 
 ## Before deployment
 

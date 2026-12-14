@@ -163,7 +163,7 @@ The longest observed name was 9 bytes and the longest link was 23 bytes. At four
 and two outlets respectively, the largest responses were 386 B and 361 B smaller
 than the largest successful responses for each profile. This leaves room for longer
 strings but cannot guarantee success for every configuration. Keep coverage checks
-and split a batch if the agent returns `tooBig`.
+and choose smaller groups when planning future requests if the agent reports `tooBig`.
 
 ## Running the comparison
 
@@ -186,7 +186,7 @@ php bin/benchmark-telemetry --live --backend=native \
   --timeout=3 --retries=0 --call-budget=8 --seconds=20
 ```
 
-The call budget limits adapter attempts including capabilities, retries and repairs.
+The call budget limits adapter attempts including capabilities and retries.
 For a second sample on the same instance add `--warm` and allow at least 9 calls
 for FreeDSx or 15 for Native. A dry run uses simulated metrics. Its durations do
 not estimate device performance. In live FreeDSx runs, `dataRequests` and

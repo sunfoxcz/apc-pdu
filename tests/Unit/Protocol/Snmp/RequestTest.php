@@ -182,18 +182,25 @@ final class RequestTest extends TestCase
         $pdu->getPower();
     }
 
-    public function testShortBulkRecoversOnlyMissingValues(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testShortBulkDoesNotTriggerMoreOutletReads(bool $partial): void
     {
         $t = new SimulatedTransport();
         $t->respond = static fn($pairs, $n) => $n === 3 ? array_slice($pairs, 0, 52) : $pairs;
-        $sample = $t->pdu(24)->getTelemetry();
-        self::assertTrue($sample->isComplete);
-        self::assertSame([3, 6, 96, 24, 20, 1], $t->sizes());
-        self::assertSame(
-            array_slice($t->calls[2]['oids'], 52),
-            array_merge($t->calls[3]['oids'], $t->calls[4]['oids']),
-        );
-        self::assertSame($sample->batches[3]->measuredAt, $sample->outlets[14]->measuredAt);
+        try {
+            $sample = $t->pdu(24, retries: 2)->getTelemetry(allowPartial: $partial);
+        } catch (InvalidResponseException) {
+            self::assertFalse($partial);
+            self::assertSame([3, 6, 96], $t->sizes());
+            return;
+        }
+        self::assertTrue($partial);
+        self::assertFalse($sample->isComplete);
+        self::assertSame([3, 6, 96, 1], $t->sizes());
+        self::assertCount(44, $sample->errors);
+        self::assertSame(29.0, $sample->outlets[13]->powerW);
+        self::assertNull($sample->outlets[14]->measuredAt);
         self::assertCount(52, $sample->batches[2]->accepted);
     }
 
@@ -210,26 +217,41 @@ final class RequestTest extends TestCase
         };
         $sample = $t->pdu(12)->getTelemetry(allowPartial: true);
         self::assertFalse($sample->isComplete);
-        self::assertCount(1, $sample->errors);
+        self::assertCount(3, $sample->errors);
+        self::assertNull($sample->outlets[1]->powerW);
+        self::assertNull($sample->outlets[1]->currentA);
         self::assertNull($sample->outlets[1]->energyKwh);
-        self::assertNull($sample->outlets[1]->measuredAt);
-        self::assertSame(29.0, $sample->outlets[1]->powerW);
-        self::assertSame([3, 6, 48, 2, 48, 1], $t->sizes());
-        self::assertSame(O::Power, $sample->batches[3]->accepted[0]->metric);
+        self::assertSame(PowerState::Off, $sample->outlets[1]->state);
+        self::assertSame($sample->batches[2]->measuredAt, $sample->outlets[1]->measuredAt);
+        self::assertSame([3, 6, 48, 48, 1], $t->sizes());
     }
 
-    #[TestWith(['getInventory'])]
-    #[TestWith(['getSnapshot'])]
-    public function testTooBigAndFailedRepair(string $method): void
+    #[TestWith(['getInventory', [3, 28]])]
+    #[TestWith(['getSnapshot', [3, 17, 27]])]
+    public function testTooBigDoesNotSplitOrRepeatTheRequest(string $method, array $sizes): void
     {
         $t = new SimulatedTransport();
-        $pdu = $t->pdu();
+        $pdu = $t->pdu(retries: 3);
         $t->respond = static fn($pairs) => count($pairs) > 20 ? throw new TooBigException() : $pairs;
-        $pdu->$method();
-        self::assertSame(1, count(array_filter($t->sizes(), static fn($size) => $size > 20)));
-        $t->respond = static fn($pairs) => array_slice($pairs, 1);
-        $this->expectException(InvalidResponseException::class);
-        $pdu->$method();
+        try {
+            $pdu->$method();
+            self::fail('Expected tooBig.');
+        } catch (TooBigException) {
+            self::assertSame($sizes, $t->sizes());
+        }
+    }
+
+    public function testPartialTelemetryKeepsOtherBatchesAfterTooBig(): void
+    {
+        $t = new SimulatedTransport();
+        $t->respond = static fn($pairs, $n) => $n === 3 ? throw new TooBigException() : $pairs;
+        $sample = $t->pdu(12, retries: 3)->getTelemetry(allowPartial: true);
+        self::assertFalse($sample->isComplete);
+        self::assertSame([3, 6, 48, 48, 1], $t->sizes());
+        self::assertCount(48, $sample->errors);
+        self::assertInstanceOf(TooBigException::class, $sample->errors[0]->cause);
+        self::assertNull($sample->outlets[1]->powerW);
+        self::assertSame(29.0, $sample->outlets[13]->powerW);
     }
 
     #[TestWith(['getInventory', 7])]
