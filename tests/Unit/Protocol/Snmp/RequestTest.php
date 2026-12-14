@@ -124,7 +124,6 @@ final class RequestTest extends TestCase
         $pdu->getInventory();
         self::assertSame([29, 28, 28, 28, 28, 28], $t->sizes());
         self::assertSame(169, $t->unique());
-        self::assertSame([29], array_unique(array_column($t->calls, 'maxOids')));
         $t->clear();
         $snapshot = $pdu->getSnapshot();
         self::assertSame([17, ...array_fill(0, 12, 27)], $t->sizes());

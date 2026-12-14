@@ -18,19 +18,8 @@ use Sunfox\ApcPdu\Protocol\Snmp\SnmpFreeDsxClient\LenientUserSecurityModelModule
 
 class LenientUserSecurityModelModuleTest extends TestCase
 {
-    private bool $freeDsxAvailable;
-
-    protected function setUp(): void
-    {
-        $this->freeDsxAvailable = class_exists(\FreeDSx\Snmp\SnmpClient::class);
-    }
-
     public function testExtendsUserSecurityModelModule(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $module = new LenientUserSecurityModelModule();
 
         $this->assertInstanceOf(UserSecurityModelModule::class, $module);
@@ -38,20 +27,12 @@ class LenientUserSecurityModelModuleTest extends TestCase
 
     public function testSupportsReturnsThree(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         // USM security model is 3
         $this->assertSame(3, LenientUserSecurityModelModule::supports());
     }
 
     public function testHandleIncomingMessageThrowsWhenSecurityParametersMissing(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $module = new LenientUserSecurityModelModule();
 
         $header = $this->createMock(MessageHeader::class);
@@ -72,10 +53,6 @@ class LenientUserSecurityModelModuleTest extends TestCase
     #[\PHPUnit\Framework\Attributes\TestWith([true, 'Privacy'])]
     public function testDataResponsesRequireRequestedProtection(bool $authenticated, string $reason): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $header = $this->createMock(MessageHeader::class);
         $header->method('hasAuthentication')->willReturn($authenticated);
         $header->method('hasPrivacy')->willReturn(false);
@@ -93,10 +70,6 @@ class LenientUserSecurityModelModuleTest extends TestCase
 
     public function testHandleIncomingMessagePassesThroughWhenNoAuthRequired(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $module = new LenientUserSecurityModelModule();
 
         $header = $this->createMock(MessageHeader::class);

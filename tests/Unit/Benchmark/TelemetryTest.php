@@ -9,19 +9,19 @@ use PHPUnit\Framework\TestCase;
 
 final class TelemetryTest extends TestCase
 {
-    #[TestWith(['freedsx', 'telemetry', 4, 102])]
-    #[TestWith(['native', 'telemetry', 7, 102])]
-    #[TestWith(['native', 'inventory', 6, 169])]
-    #[TestWith(['freedsx', 'snapshot', 13, 330])]
-    public function testDryRun(string $backend, string $profile, int $calls, int $unique): void
+    #[TestWith(['telemetry', 4, 102])]
+    #[TestWith(['inventory', 6, 169])]
+    #[TestWith(['snapshot', 13, 330])]
+    public function testDryRun(string $profile, int $calls, int $unique): void
     {
-        [$exit, $output] = $this->runCli(['--dry-run', "--backend=$backend", "--profile=$profile", '--warm']);
+        [$exit, $output] = $this->runCli(['--dry-run', "--profile=$profile", '--warm']);
         self::assertSame(0, $exit);
         [$cold, $warm] = array_map(
             static fn($line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
             explode("\n", trim($output)),
         );
         self::assertSame('simulation', $cold['mode']);
+        self::assertSame('FreeDsx', $cold['backend']);
         self::assertSame(3, $cold['batches'][0]['requested']);
         self::assertSame('capabilities', $cold['batches'][0]['operation']);
         self::assertSame($calls + 1, $cold['adapterCalls']);
@@ -32,7 +32,8 @@ final class TelemetryTest extends TestCase
     }
 
     #[TestWith(['--live'])]
-    #[TestWith(['--backend=unknown'])]
+    #[TestWith(['--backend=freedsx'])]
+    #[TestWith(['--live', '--call-budget=5', '--seconds=20'])]
     #[TestWith(['--dry-run', '--live'])]
     #[TestWith(['--call-budget=1'])]
     public function testRefuseInvalidWorkloads(string ...$arguments): void

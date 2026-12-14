@@ -9,8 +9,7 @@ The reference device is an AP8653 with 24 outlets (21 C13 and 3 C19), rPDU firmw
   exception messages and all identifiers (classes, methods, parameters, variables, constants and enum cases).
 - Keep compatibility with PHP 8.2 and later. Use strict types, PSR-12 and PHPStan level 5.
 - Composer maps `Sunfox\ApcPdu\` to `src/`. Keep public API examples in [README.md](README.md) in sync with changes.
-- Keep the SNMP backends optional. Automatic selection tries FreeDSx, then the native PHP extension.
-  FreeDSx requires `freedsx/snmp` 0.5.3 or later.
+- Use the Composer dependency `freedsx/snmp` for both SNMP versions.
 - Use `master` for the main branch. Explain the reason for behavior changes in commits.
 
 ## Checks
@@ -33,8 +32,7 @@ The default PHPUnit suite is `Unit`.
 
 ## API and protocols
 
-- Use `ApcPduClient::snmpV1()` or `snmpV3()`. Pass `backend: SnmpBackend::FreeDsx` or
-  `SnmpBackend::Native` to reproduce a backend issue. Use `fromProvider()` for tests.
+- Use `ApcPduClient::snmpV1()` or `snmpV3()`. Use `fromProvider()` for tests.
 - Select an NPS row with `$client->pdu(2)`. Use `$pdu->getStatus()` for the device and
   `$pdu->outlet(5)->getStatus()` for outlet 5. Selection is local. `outlets()` returns handles.
 - Keep the capability cache on one PDU instance, shared with its outlets. Never assume a count.

@@ -11,19 +11,8 @@ use Sunfox\ApcPdu\Protocol\Snmp\SnmpFreeDsxClient\LenientUserSecurityModelModule
 
 class LenientSecurityModelModuleFactoryTest extends TestCase
 {
-    private bool $freeDsxAvailable;
-
-    protected function setUp(): void
-    {
-        $this->freeDsxAvailable = class_exists(\FreeDSx\Snmp\SnmpClient::class);
-    }
-
     public function testGetReturnsLenientUserSecurityModelModule(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $factory = new LenientSecurityModelModuleFactory();
 
         // Security model 3 is USM (User-based Security Model)
@@ -35,10 +24,6 @@ class LenientSecurityModelModuleFactoryTest extends TestCase
 
     public function testGetReturnsSameInstanceOnMultipleCalls(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $factory = new LenientSecurityModelModuleFactory();
 
         $module1 = $factory->get(3);
@@ -49,10 +34,6 @@ class LenientSecurityModelModuleFactoryTest extends TestCase
 
     public function testGetThrowsExceptionForUnsupportedSecurityModel(): void
     {
-        if (!$this->freeDsxAvailable) {
-            $this->markTestSkipped('FreeDSx library not installed.');
-        }
-
         $factory = new LenientSecurityModelModuleFactory();
 
         $this->expectException(\FreeDSx\Snmp\Exception\ProtocolException::class);

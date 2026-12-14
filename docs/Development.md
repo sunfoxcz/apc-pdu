@@ -3,7 +3,7 @@
 The target is the APC AP8XXX family. The reference AP8653 has 21 C13 outlets and
 three C19 outlets, rPDU firmware 7.1.4 and APC OS 7.1.2. Historical SNMPv3 trials
 used SHA/AES on row 1. See [benchmark results and limitations](Backend_benchmark.md).
-The automated suite simulates NPS, different counts, both transports, malformed
+The automated suite simulates NPS, different counts, both SNMP versions, malformed
 responses, timeouts and writes. Simulations do not establish live support for other
 models, mixed chains or firmware versions.
 
@@ -31,8 +31,8 @@ Never edit the generated classes directly.
 
 ## Custom providers
 
-Use `ApcPduClient::fromProvider($provider)` without an SNMP backend. Its `backend` is
-`null`. `ProtocolProviderInterface::getHost()` must be local. `read(ReadBatch $batch)`
+Use `ApcPduClient::fromProvider($provider)` for a custom adapter.
+`ProtocolProviderInterface::getHost()` must be local. `read(ReadBatch $batch)`
 receives a selected `pduIndex`, an operation and a list of typed fields. Each field
 pairs a `DeviceMetric`, `OutletMetric` or `Protocol\Property` with an optional local
 `outletNumber`. Shared outlet reset observations have no outlet number.
@@ -86,7 +86,7 @@ in a local ignored `.env` based on `.env.example`. Never overwrite local configu
 `docker compose run --rm integration` performs real reads. Both `bin/benchmark` and
 `bin/benchmark-telemetry --live` contact devices. Simulate all writes and resets.
 
-Run [the production profiles](Backend_benchmark.md#running-the-comparison) on both backends.
+Run [the production profiles](Backend_benchmark.md#running-the-benchmark) with FreeDSx.
 Compare the first three-OID capabilities GET with subsequent samples on the same instance.
 Include setup and discovery for fresh cron processes. Measure completeness, duration, spread,
 errors and repeated concurrent polling. Verify identity, long strings and snapshot coverage

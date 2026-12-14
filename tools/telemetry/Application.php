@@ -11,24 +11,21 @@ use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\Protocol\ReadOptions;
 use Sunfox\ApcPdu\Protocol\Snmp\FreeDsxTransport;
-use Sunfox\ApcPdu\Protocol\Snmp\NativeTransport;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider;
-use Sunfox\ApcPdu\SnmpBackend;
 
 final class Application
 {
     private const FLAGS = ['help', 'dry-run', 'live', 'allow-bulk', 'warm'];
-    private const VALUES = ['profile', 'backend', 'retries', 'runs', 'pause-ms', 'call-budget', 'seconds', 'timeout'];
+    private const VALUES = ['profile', 'retries', 'runs', 'pause-ms', 'call-budget', 'seconds', 'timeout'];
 
     public static function run(array $args): int
     {
         $options = self::options($args);
         if (isset($options['help'])) {
             echo <<<'HELP'
-AP8653 SNMPv3 benchmark using production profiles, SHA/AES and NPS row 1.
+AP8653 FreeDSx SNMPv3 benchmark using production profiles, SHA/AES and NPS row 1.
 The default dry run simulates 24 outlets without credentials or network access.
-  --dry-run | --live   Live runs require an approved host, backend, call budget and seconds.
-  --backend=freedsx|native
+  --dry-run | --live   Live runs require an approved host, call budget and seconds.
   --profile=telemetry|inventory|snapshot|identity|states|power|wiring|positions|probe
   --allow-bulk         Required for live FreeDSx telemetry.
   --call-budget=N      Maximum adapter calls across all runs, including capability discovery.
@@ -46,16 +43,11 @@ HELP;
         if ($live && isset($options['dry-run'])) {
             throw new CliError('Choose either --live or --dry-run.');
         }
-        if ($live && !isset($options['backend'], $options['call-budget'], $options['seconds'])) {
-            throw new CliError('Live runs require --backend, --call-budget and --seconds.');
+        if ($live && !isset($options['call-budget'], $options['seconds'])) {
+            throw new CliError('Live runs require --call-budget and --seconds.');
         }
-        $backend = match ($options['backend'] ?? 'freedsx') {
-            'freedsx' => SnmpBackend::FreeDsx,
-            'native' => SnmpBackend::Native,
-            default => throw new CliError('Unknown backend.'),
-        };
         $profile = $options['profile'] ?? 'telemetry';
-        $bulk = $backend === SnmpBackend::FreeDsx && $profile === 'telemetry';
+        $bulk = $profile === 'telemetry';
         if ($live && $bulk && !isset($options['allow-bulk'])) {
             throw new CliError('GETBULK requires separate approval and --allow-bulk.');
         }
@@ -67,7 +59,7 @@ HELP;
         $deadline = hrtime(true) + self::integer($options, 'seconds', 60, 1, 3600) * 1e9;
         $complete = true;
         for ($run = 1; $run <= $runs; $run++) {
-            $provider = $live ? self::provider($backend, $settings) : null;
+            $provider = $live ? self::provider($settings) : null;
             $probe = new Probe($provider, $settings, $remaining, $deadline);
             $pdu = ApcPduClient::fromProvider($probe)->pdu();
             foreach (isset($options['warm']) ? [false, true] : [false] as $warm) {
@@ -106,7 +98,7 @@ HELP;
                 }
                 $ok = $error === null && ($sample?->isComplete ?? true);
                 self::output([
-                    'mode' => $live ? 'live' : 'simulation', 'backend' => $backend->name, 'profile' => $profile,
+                    'mode' => $live ? 'live' : 'simulation', 'backend' => 'FreeDsx', 'profile' => $profile,
                     'run' => $run, 'warm' => $warm, 'complete' => $ok, 'failure' => $error,
                     'durationMs' => (hrtime(true) - $start) / 1e6, 'adapterCalls' => count($probe->calls),
                     'uniqueRequested' => count($probe->unique), 'batches' => $probe->calls,
@@ -123,14 +115,11 @@ HELP;
         return $complete ? 0 : 1;
     }
 
-    private static function provider(SnmpBackend $backend, ReadOptions $options): SnmpProvider
+    private static function provider(ReadOptions $options): SnmpProvider
     {
-        $credentials = Credentials::fromEnvironment($backend);
+        $credentials = Credentials::fromEnvironment();
         $host = $credentials->address;
-        $security = $credentials->security;
-        $transport = $backend === SnmpBackend::FreeDsx
-            ? new FreeDsxTransport($host, $security, $options->timeoutMicros)
-            : new NativeTransport($host, $security, $options->timeoutMicros);
+        $transport = new FreeDsxTransport($host, $credentials->security, $options->timeoutMicros);
         return new SnmpProvider($host, $transport, $options);
     }
 

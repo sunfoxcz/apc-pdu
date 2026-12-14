@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Sunfox\ApcPdu;
 
-use FreeDSx\Snmp\SnmpClient;
 use InvalidArgumentException;
 use SensitiveParameter;
 use Sunfox\ApcPdu\Protocol\ProtocolProviderInterface;
 use Sunfox\ApcPdu\Protocol\ReadOptions;
 use Sunfox\ApcPdu\Protocol\Snmp\FreeDsxTransport;
-use Sunfox\ApcPdu\Protocol\Snmp\NativeTransport;
 use Sunfox\ApcPdu\Protocol\Snmp\Security;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider;
 
@@ -20,16 +18,14 @@ final readonly class ApcPduClient
 
     public string $host;
 
-    private function __construct(
-        #[SensitiveParameter] private ProtocolProviderInterface $provider,
-        public ?SnmpBackend $backend,
-    ) {
+    private function __construct(#[SensitiveParameter] private ProtocolProviderInterface $provider)
+    {
         $this->host = $provider->getHost();
     }
 
     public static function fromProvider(#[SensitiveParameter] ProtocolProviderInterface $provider): self
     {
-        return new self($provider, null);
+        return new self($provider);
     }
 
     public static function snmpV1(
@@ -37,10 +33,8 @@ final readonly class ApcPduClient
         #[SensitiveParameter] string $community = 'public',
         int $timeout = self::DEFAULT_TIMEOUT_MICROS,
         int $retries = 0,
-        SnmpBackend $backend = SnmpBackend::Auto,
     ): self {
-        $backend = self::select($backend, $timeout, $retries);
-        return self::create($host, $backend, new Security($community), $timeout, $retries);
+        return self::create($host, new Security($community), $timeout, $retries);
     }
 
     public static function snmpV3(
@@ -52,48 +46,26 @@ final readonly class ApcPduClient
         string $privProtocol = 'AES',
         int $timeout = self::DEFAULT_TIMEOUT_MICROS,
         int $retries = 0,
-        SnmpBackend $backend = SnmpBackend::Auto,
     ): self {
         if ($privPassphrase !== '' && $authPassphrase === '') {
             throw new InvalidArgumentException('Privacy requires authentication.');
         }
-        $backend = self::select($backend, $timeout, $retries);
-        $security = Security::v3($backend, $username, $authPassphrase, $privPassphrase, $authProtocol, $privProtocol);
-        return self::create($host, $backend, $security, $timeout, $retries);
-    }
-
-    private static function select(SnmpBackend $backend, int $timeout, int $retries): SnmpBackend
-    {
-        if ($timeout <= 0 || $retries < 0) {
-            throw new InvalidArgumentException('Expected a positive timeout and nonnegative retry count.');
-        }
-        if ($backend !== SnmpBackend::Native && class_exists(SnmpClient::class)) {
-            return SnmpBackend::FreeDsx;
-        }
-        if ($backend === SnmpBackend::FreeDsx) {
-            throw new SnmpFreeDsxNotFoundException();
-        }
-        if (extension_loaded('snmp')) {
-            return SnmpBackend::Native;
-        }
-        if ($backend === SnmpBackend::Native) {
-            throw new SnmpNativeNotFoundException('Native SNMP requires ext-snmp.');
-        }
-        throw new NoSnmpClientAvailableException();
+        $security = Security::v3($username, $authPassphrase, $privPassphrase, $authProtocol, $privProtocol);
+        return self::create($host, $security, $timeout, $retries);
     }
 
     private static function create(
         string $host,
-        SnmpBackend $backend,
         #[SensitiveParameter] Security $security,
         int $timeout,
         int $retries,
     ): self {
-        $free = $backend === SnmpBackend::FreeDsx;
-        $transport = $free ? new FreeDsxTransport($host, $security, $timeout)
-            : new NativeTransport($host, $security, $timeout);
-        $options = new ReadOptions($timeout, $retries, $free && $security->version === 3 ? 12 : 0);
-        return new self(new SnmpProvider($host, $transport, $options), $backend);
+        if ($timeout <= 0 || $retries < 0) {
+            throw new InvalidArgumentException('Expected a positive timeout and nonnegative retry count.');
+        }
+        $transport = new FreeDsxTransport($host, $security, $timeout);
+        $options = new ReadOptions($timeout, $retries, $security->version === 3 ? 12 : 0);
+        return new self(new SnmpProvider($host, $transport, $options));
     }
 
     public function pdu(int $index = 1): ApcPdu
@@ -103,6 +75,6 @@ final readonly class ApcPduClient
 
     public function __debugInfo(): array
     {
-        return ['host' => $this->host, 'backend' => $this->backend];
+        return ['host' => $this->host];
     }
 }

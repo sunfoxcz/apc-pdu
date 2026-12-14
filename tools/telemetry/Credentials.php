@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Sunfox\ApcPdu\Benchmark;
 
 use Sunfox\ApcPdu\Protocol\Snmp\Security;
-use Sunfox\ApcPdu\SnmpBackend;
 
 final readonly class Credentials
 {
@@ -16,7 +15,7 @@ final readonly class Credentials
     ) {
     }
 
-    public static function fromEnvironment(SnmpBackend $backend): self
+    public static function fromEnvironment(): self
     {
         $host = getenv('PDU_HOST');
         $approved = getenv('PDU_BENCHMARK_APPROVED_HOST');
@@ -35,6 +34,6 @@ final readonly class Credentials
         ) {
             throw new CliError('Set the SNMPv3 username and both passphrases (at least 8 bytes each).');
         }
-        return new self($host, Security::v3($backend, $user, $auth, $priv, 'SHA', 'AES'));
+        return new self($host, Security::v3($user, $auth, $priv, 'SHA', 'AES'));
     }
 }

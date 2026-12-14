@@ -1,10 +1,15 @@
 # Upgrade to the new public API
 
+Composer now installs `freedsx/snmp` for both SNMP versions. The library no longer uses
+`ext-snmp`. Remove the `backend` argument, references to `SnmpBackend` and checks of
+`$client->backend`. Custom providers still work through `ApcPduClient::fromProvider()`.
+Remove `--backend` from telemetry benchmark commands. The JSONL output still identifies
+the client as `FreeDsx` for comparison with historical runs.
+
 Create a client, select the NPS row once, then select local outlets on that instance.
 
 ```php
 use Sunfox\ApcPdu\ApcPduClient;
-use Sunfox\ApcPdu\SnmpBackend;
 
 $client = ApcPduClient::snmpV3(
     $host,
@@ -13,7 +18,6 @@ $client = ApcPduClient::snmpV3(
     $privPassphrase,
     timeout: 3_000_000,
     retries: 0,
-    backend: SnmpBackend::FreeDsx,
 );
 $pdu = $client->pdu($i);
 $outlet = $pdu->outlet($n);
@@ -22,7 +26,7 @@ $outlet = $pdu->outlet($n);
 | Previous API | Replacement |
 | --- | --- |
 | `ApcPduFactory::snmpV1()`, `snmpV3()` | Same method names on `ApcPduClient` |
-| `snmpV3FreeDsx()`, `snmpV3Native()` and v1 variants | `snmpV3()` or `snmpV1()` with named argument `backend` |
+| `snmpV3FreeDsx()`, `snmpV3Native()` and v1 variants | `snmpV3()` or `snmpV1()` |
 | `new ApcPdu($provider)` | `ApcPduClient::fromProvider($provider)->pdu($i)` after updating the adapter interface |
 | `outletsPerPdu` argument for SNMPv1 and SNMPv3 | Remove it and review later positional arguments. The library discovers the count on first use. |
 | `$old->getHost()`, `$old->getOutletsPerPdu()` | `$client->host`, `$pdu->getCapabilities()->outletCount` |

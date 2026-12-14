@@ -77,14 +77,12 @@ final class SnmpProvider implements ConfiguredProvider, WritableProtocolProvider
             }
             $expected[$oid] = $offset;
         }
-        $limit = in_array($batch->operation, ['inventory', 'snapshot'], true) ? 29 : 24;
         $operation = "$batch->operation on PDU $row";
         try {
             $bindings = $this->transport->get(
                 array_keys($expected),
                 array_values($roots),
                 $batch->bulkRows,
-                $limit,
                 function () use ($batch): void {
                     // Setup and each SNMPv3 discovery exchange consume the same operation budget.
                     if (!$this->options->canStart($batch->deadlineMs)) {

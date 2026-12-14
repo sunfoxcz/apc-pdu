@@ -82,7 +82,7 @@ connection failure stops the read before any valid measurement arrives, expect `
 `ConnectionException`. A successful capabilities query or reset timestamp alone
 does not count as a measurement. A valid zero or an off switch does.
 
-Invalid arguments or configuration, a missing backend, confirmed authentication
+Invalid arguments or configuration, confirmed authentication
 failure, failure to obtain required capabilities, ambiguous addressing and a
 detected inventory mismatch also throw. A timeout alone does not establish that
 authentication failed.
@@ -169,7 +169,7 @@ foreach ($sample->batches as $batch) {
 
 The telemetry profile omits names, thresholds and peaks. On the AP8653 the
 [measured batch layouts](Backend_benchmark.md#how-the-requests-were-grouped)
-use two 12-row GETBULKs with FreeDSx SNMPv3 and six four-outlet GETs with Native.
+use two 12-row GETBULKs for a full 24-outlet SNMPv3 sample.
 Sparse selections and SNMPv1 use specific GETs. The library leaves missing values
 incomplete to avoid combining measurements from different responses. Only a
 [batch timeout or connection failure](Connection.md) can trigger a read retry.

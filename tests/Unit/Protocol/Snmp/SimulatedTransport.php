@@ -37,10 +37,9 @@ final class SimulatedTransport implements Transport
         array $oids,
         array $roots,
         int $rows,
-        int $maxOids,
         ?\Closure $beforeSend = null,
     ): array {
-        $this->calls[] = compact('oids', 'roots', 'rows', 'maxOids');
+        $this->calls[] = compact('oids', 'roots', 'rows');
         $bindings = [];
         foreach ($oids as $oid) {
             $key = substr($oid, strlen(self::BASE));

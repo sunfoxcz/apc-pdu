@@ -7,7 +7,6 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use Sunfox\ApcPdu\ApcPdu;
 use Sunfox\ApcPdu\ApcPduClient;
-use Sunfox\ApcPdu\SnmpBackend;
 
 // Load .env file if it exists
 $envFile = __DIR__ . '/../.env';
@@ -41,7 +40,7 @@ if (isset($options['help'])) {
     echo <<<HELP
 APC PDU SNMP Benchmark
 
-Compares performance of Native (ext-snmp) and FreeDSx clients.
+Measures FreeDSx read times on one PDU.
 
 Usage:
   SNMPv3: bin/benchmark [--host=<ip>] [--user=<user>] [--auth=<pass>] [--priv=<pass>]
@@ -82,8 +81,7 @@ if ($useV1) {
     echo "APC PDU Benchmark (SNMPv1)\n";
     echo str_repeat('=', 70) . "\n\n";
 
-    $nativePdu = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::Native)->pdu();
-    $freedsxPdu = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::FreeDsx)->pdu();
+    $pdu = ApcPduClient::snmpV1($host, $community)->pdu();
 } else {
     $user = $options['user'] ?? getenv('PDU_SNMP_USER') ?: null;
     $authPass = $options['auth'] ?? getenv('PDU_SNMP_AUTH_PASS') ?: null;
@@ -98,8 +96,7 @@ if ($useV1) {
     echo "APC PDU Benchmark (SNMPv3)\n";
     echo str_repeat('=', 70) . "\n\n";
 
-    $nativePdu = ApcPduClient::snmpV3($host, $user, $authPass, $privPass, backend: SnmpBackend::Native)->pdu();
-    $freedsxPdu = ApcPduClient::snmpV3($host, $user, $authPass, $privPass, backend: SnmpBackend::FreeDsx)->pdu();
+    $pdu = ApcPduClient::snmpV3($host, $user, $authPass, $privPass)->pdu();
 }
 
 /**
@@ -131,34 +128,10 @@ function formatTime(float $seconds): string
     return sprintf('%.2f s', $seconds);
 }
 
-function printResult(string $label, float $nativeTime, float $freedsxTime): void
+function printResult(string $label, float $seconds): void
 {
-    printf("%-25s %10s %10s\n", $label, formatTime($nativeTime), formatTime($freedsxTime));
+    printf("%-25s %10s\n", $label, formatTime($seconds));
 }
-
-echo "Running benchmarks (3 to 5 iterations each)...\n\n";
-printf("%-25s %10s %10s\n", 'Operation', 'Native', 'FreeDSx');
-echo str_repeat('-', 47) . "\n";
-
-// Single device metric
-$nativeTime = benchmark(fn() => $nativePdu->getPower());
-$freedsxTime = benchmark(fn() => $freedsxPdu->getPower());
-printResult('Single device metric', $nativeTime, $freedsxTime);
-
-// All device metrics (batch)
-$nativeTime = benchmark(fn() => $nativePdu->getStatus());
-$freedsxTime = benchmark(fn() => $freedsxPdu->getStatus());
-printResult('Device metrics (batch)', $nativeTime, $freedsxTime);
-
-// Single outlet metric
-$nativeTime = benchmark(fn() => $nativePdu->outlet(1)->getPower());
-$freedsxTime = benchmark(fn() => $freedsxPdu->outlet(1)->getPower());
-printResult('Single outlet metric', $nativeTime, $freedsxTime);
-
-// All outlet metrics for one outlet (batch)
-$nativeTime = benchmark(fn() => $nativePdu->outlet(1)->getStatus());
-$freedsxTime = benchmark(fn() => $freedsxPdu->outlet(1)->getStatus());
-printResult('Outlet metrics (batch)', $nativeTime, $freedsxTime);
 
 function readAllOutlets(ApcPdu $pdu): void
 {
@@ -167,16 +140,13 @@ function readAllOutlets(ApcPdu $pdu): void
     }
 }
 
-// All outlets
-$nativeTime = benchmark(fn() => readAllOutlets($nativePdu), 3);
-$freedsxTime = benchmark(fn() => readAllOutlets($freedsxPdu), 3);
-printResult('All outlets', $nativeTime, $freedsxTime);
-
-// Full status
-$nativeTime = benchmark(fn() => $nativePdu->getSnapshot(), 3);
-$freedsxTime = benchmark(fn() => $freedsxPdu->getSnapshot(), 3);
-printResult('PDU snapshot', $nativeTime, $freedsxTime);
-
-echo str_repeat('-', 47) . "\n";
-echo "\nNative:  PHP SNMP extension (ext-snmp), array GETs\n";
-echo "FreeDSx: Pure PHP library (freedsx/snmp), batched GETs\n";
+echo "Running benchmarks (3 to 5 iterations each)...\n\n";
+printf("%-25s %10s\n", 'Operation', 'FreeDSx');
+echo str_repeat('-', 36) . "\n";
+printResult('Single device metric', benchmark(fn() => $pdu->getPower()));
+printResult('Device metrics (batch)', benchmark(fn() => $pdu->getStatus()));
+printResult('Single outlet metric', benchmark(fn() => $pdu->outlet(1)->getPower()));
+printResult('Outlet metrics (batch)', benchmark(fn() => $pdu->outlet(1)->getStatus()));
+printResult('All outlets', benchmark(fn() => readAllOutlets($pdu), 3));
+printResult('PDU snapshot', benchmark(fn() => $pdu->getSnapshot(), 3));
+echo str_repeat('-', 36) . "\n";

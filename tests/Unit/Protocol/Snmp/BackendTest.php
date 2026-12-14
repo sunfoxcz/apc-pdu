@@ -11,15 +11,12 @@ use FreeDSx\Snmp\SnmpClient;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use SNMP;
 use Sunfox\ApcPdu\ApcPduClient;
 use Sunfox\ApcPdu\Protocol\Clock;
 use Sunfox\ApcPdu\Protocol\ReadOptions;
 use Sunfox\ApcPdu\Protocol\Snmp\FreeDsxTransport;
-use Sunfox\ApcPdu\Protocol\Snmp\NativeTransport;
 use Sunfox\ApcPdu\Protocol\Snmp\Security;
 use Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider;
-use Sunfox\ApcPdu\SnmpBackend;
 use Sunfox\ApcPdu\TimeoutException;
 use Sunfox\ApcPdu\WriteUnconfirmedException;
 
@@ -35,25 +32,20 @@ final class BackendTest extends TestCase
         self::assertSame(0, $retries->getDefaultValue());
     }
 
-    public function testBackendSelectionAndRedaction(): void
+    public function testClientConstructionAndRedaction(): void
     {
         $clients = [
             ApcPduClient::snmpV1('example', 'hidden-community'),
             ApcPduClient::snmpV3('example', 'hidden-user', 'hidden-auth', 'hidden-priv'),
         ];
         foreach ($clients as $client) {
-            self::assertSame(SnmpBackend::FreeDsx, $client->backend);
+            self::assertTrue($client->pdu()->supportsWriting);
             self::assertSame('example', $client->host);
             ob_start();
             var_dump($client, $client->pdu()->outlet(1));
             self::assertStringNotContainsString('hidden-', (string) ob_get_clean());
             self::assertStringNotContainsString('hidden-', print_r($client, true));
             self::assertStringNotContainsString('hidden-', var_export($client, true));
-        }
-        if (extension_loaded('snmp')) {
-            $native = ApcPduClient::snmpV1('example', backend: SnmpBackend::Native);
-            self::assertSame(SnmpBackend::Native, $native->backend);
-            self::assertTrue($native->pdu()->supportsWriting);
         }
     }
 
@@ -62,12 +54,10 @@ final class BackendTest extends TestCase
     #[TestWith(['auth-test', 'priv-test', 'authPriv'])]
     public function testSnmpV3Security(string $auth, string $priv, string $level): void
     {
-        foreach ([SnmpBackend::Native, SnmpBackend::FreeDsx] as $backend) {
-            $security = Security::v3($backend, 'test', $auth, $priv, 'SHA-1', 'aes-128');
-            self::assertSame($level, $security->level);
-            self::assertSame($backend === SnmpBackend::Native ? 'SHA' : 'sha1', $security->auth);
-            self::assertSame($backend === SnmpBackend::Native ? 'AES' : 'aes128', $security->privacy);
-        }
+        $security = Security::v3('test', $auth, $priv, 'SHA-1', 'aes-128');
+        self::assertSame($level, $security->level);
+        self::assertSame('sha1', $security->auth);
+        self::assertSame('aes128', $security->privacy);
     }
 
     public function testInvalidOptionsAreLocal(): void
@@ -79,8 +69,6 @@ final class BackendTest extends TestCase
             fn() => ApcPduClient::snmpV3('example', 'hidden-user', '', 'hidden-pass'),
             fn() => ApcPduClient::snmpV3('example', 'hidden-user', '', authProtocol: 'BAD'),
             fn() => ApcPduClient::snmpV3('example', 'hidden-user', 'hidden-auth', privProtocol: 'BAD'),
-            fn() => Security::v3(SnmpBackend::Native, 'hidden-user', '', '', 'SHA224', 'AES'),
-            fn() => Security::v3(SnmpBackend::Native, 'hidden-user', '', '', 'SHA', 'AES256'),
             ] as $call
         ) {
             try {
@@ -150,7 +138,7 @@ final class BackendTest extends TestCase
             new Oid('1.2.2', null, Oid::STATUS_END_OF_MIB_VIEW),
         ));
         $snmp->expects(self::once())->method('get')->willReturn(new OidList(Oid::fromInteger('1.2.2', 0)));
-        $security = Security::v3(SnmpBackend::FreeDsx, 'user', 'auth-pass', 'priv-pass', 'SHA', 'AES');
+        $security = Security::v3('user', 'auth-pass', 'priv-pass', 'SHA', 'AES');
         $connected = 0;
         $factory = static function ($options) use (&$connected, $snmp) {
             $connected++;
@@ -162,71 +150,9 @@ final class BackendTest extends TestCase
         $transport = new FreeDsxTransport('example', $security, 1_000_000, $factory);
         self::assertSame(
             [['1.2.1', 42], ['1.2.2', null]],
-            $transport->get(['.1.2.1', '.1.2.2'], ['.1.2.0'], 2, 24),
+            $transport->get(['.1.2.1', '.1.2.2'], ['.1.2.0'], 2),
         );
-        self::assertSame([['1.2.2', 0]], $transport->get(['.1.2.2'], [], 0, 24));
+        self::assertSame([['1.2.2', 0]], $transport->get(['.1.2.2'], [], 0));
         self::assertSame(1, $connected);
-    }
-
-    public function testNativeProfilesRemainIsolated(): void
-    {
-        if (!extension_loaded('snmp')) {
-            $this->expectException(\Sunfox\ApcPdu\SnmpNativeNotFoundException::class);
-            ApcPduClient::snmpV3('example', 'user', '', backend: SnmpBackend::Native);
-            return;
-        }
-        $transports = [];
-        foreach (['one', 'two'] as $i => $user) {
-            $session = $this->createMock(SNMP::class);
-            $session->expects(self::once())->method('setSecurity')
-                ->with('authNoPriv', 'SHA', 'auth-pass', 'AES', '')->willReturn(true);
-            $session->method('get')->willReturn(['.1' => (object) ['type' => SNMP_INTEGER, 'value' => $i]]);
-            $security = Security::v3(SnmpBackend::Native, $user, 'auth-pass', '', 'SHA', 'AES');
-            $factory = static function ($version, $host, $principal) use ($session, $user) {
-                self::assertSame($user, $principal);
-                return $session;
-            };
-            $transports[] = new NativeTransport('example', $security, 1_000_000, $factory);
-        }
-        foreach ([0, 1, 0] as $i) {
-            self::assertSame([['.1', $i]], $transports[$i]->get(['.1'], [], 0, 24));
-        }
-    }
-
-    public function testNativeSessionRecoveryAndLimits(): void
-    {
-        if (!extension_loaded('snmp')) {
-            $this->expectException(\Sunfox\ApcPdu\SnmpNativeNotFoundException::class);
-            ApcPduClient::snmpV1('example', backend: SnmpBackend::Native);
-            return;
-        }
-        $first = $this->createMock(SNMP::class);
-        $first->method('get')->willReturn(false);
-        $first->method('getErrno')->willReturn(SNMP::ERRNO_TIMEOUT);
-        $first->expects(self::once())->method('close')->willReturn(true);
-        $second = $this->createMock(SNMP::class);
-        $second->expects(self::exactly(3))->method('get')->willReturn([
-            '.1.2.3' => (object) ['type' => SNMP_INTEGER, 'value' => '101'],
-        ]);
-        $second->method('getErrno')->willReturn(0);
-        $sessions = [$first, $second];
-        $factory = static function ($version, $host, $principal, $timeout, $retries) use (&$sessions) {
-            self::assertSame(0, $retries);
-            self::assertSame(SNMP::VERSION_1, $version);
-            self::assertSame(250000, $timeout);
-            return array_shift($sessions);
-        };
-        $native = new NativeTransport('example', new Security('public'), 250000, $factory);
-        try {
-            $native->get(['.1.2.3'], [], 0, 24);
-            self::fail();
-        } catch (TimeoutException) {
-            self::assertCount(1, $sessions);
-        }
-        foreach ([24, 29, 24] as $limit) {
-            self::assertSame([['.1.2.3', 101]], $native->get(['.1.2.3'], [], 0, $limit));
-            self::assertSame($limit, $second->max_oids);
-            self::assertSame(SNMP_OID_OUTPUT_NUMERIC, $second->oid_output_format);
-        }
     }
 }

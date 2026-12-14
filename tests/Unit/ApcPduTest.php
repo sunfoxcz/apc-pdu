@@ -23,7 +23,7 @@ final class ApcPduTest extends TestCase
     {
         $provider = new FakeProvider(8);
         $client = ApcPduClient::fromProvider($provider);
-        self::assertNull($client->backend);
+        self::assertSame($provider->getHost(), $client->host);
         self::assertSame('test.invalid', $client->host);
         $pdu = $client->pdu(2);
         $outlet = $pdu->outlet(5);

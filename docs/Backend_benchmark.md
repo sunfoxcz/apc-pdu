@@ -1,7 +1,7 @@
 # SNMPv3 backend benchmark on the APC AP8653
 
-Revision `e4e3721` recorded the telemetry results below. The current benchmark supports
-FreeDSx and Native. The Binary results are included for historical comparison.
+Revision `e4e3721` recorded the telemetry results below. The current benchmark uses
+FreeDSx. The Native and Binary results are retained for historical comparison.
 
 We wanted to poll all 24 outlets once a minute while keeping the number of requests low
 and reading the outlets close together in time. A fast poll is useful only if it covers
@@ -165,12 +165,11 @@ than the largest successful responses for each profile. This leaves room for lon
 strings but cannot guarantee success for every configuration. Keep coverage checks
 and choose smaller groups when planning future requests if the agent reports `tooBig`.
 
-## Running the comparison
+## Running the benchmark
 
 Run `composer install` in the repository root with development dependencies enabled.
 Composer loads the benchmark classes from `tools/telemetry/` through `autoload-dev`.
-Enable `ext-snmp` for Native runs.
-Each command reads one authorized AP8653. Review the target and request load first.
+The live command reads one authorized AP8653. Review the target and request load first.
 For a preview without network access, replace `--live` with `--dry-run`.
 
 Set `PDU_HOST` and `PDU_BENCHMARK_APPROVED_HOST` to the same approved IPv4 address
@@ -179,18 +178,15 @@ in the process environment. Supply `PDU_SNMP_USER`, `PDU_SNMP_AUTH_PASS` and
 itself. Use `--allow-bulk` only if GETBULK is authorized.
 
 ```sh
-php bin/benchmark-telemetry --live --backend=freedsx --allow-bulk \
+php bin/benchmark-telemetry --live --allow-bulk \
   --timeout=3 --retries=0 --call-budget=5 --seconds=20
-
-php bin/benchmark-telemetry --live --backend=native \
-  --timeout=3 --retries=0 --call-budget=8 --seconds=20
 ```
 
 The call budget limits adapter attempts including capabilities and retries.
-For a second sample on the same instance add `--warm` and allow at least 9 calls
-for FreeDSx or 15 for Native. A dry run uses simulated metrics. Its durations do
+For a second sample on the same instance add `--warm` and allow at least 9 calls.
+A dry run uses simulated metrics. Its durations do
 not estimate device performance. In live FreeDSx runs, `dataRequests` and
-`discoveryRequests` count entries into the send path. Native exposes neither count.
+`discoveryRequests` count entries into the send path.
 Use `--profile=inventory`, `--profile=identity` or `--profile=snapshot` for separate trials.
 
 An in-flight request can finish after the time

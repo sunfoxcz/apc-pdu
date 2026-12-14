@@ -1,11 +1,10 @@
 # Connect and select a device
 
-Supply credentials from protected configuration. The client exposes `host` and the selected
-`backend`. Construction validates options locally. Session setup starts on the first read or write.
+Supply credentials from protected configuration. Both SNMP versions use FreeDSx.
+Construction validates options locally. Session setup starts on the first read or write.
 
 ```php
 use Sunfox\ApcPdu\ApcPduClient;
-use Sunfox\ApcPdu\SnmpBackend;
 
 $client = ApcPduClient::snmpV3(
     host: $host,
@@ -16,30 +15,23 @@ $client = ApcPduClient::snmpV3(
     privProtocol: 'AES',
     timeout: 3_000_000,
     retries: 0,
-    backend: SnmpBackend::FreeDsx,
 );
 $pdu = $client->pdu();
 ```
 
-For SNMPv1 use `$client = ApcPduClient::snmpV1($host, $community, backend: SnmpBackend::Native);`.
-The default community is `public`. Both constructors default to `timeout: 3_000_000` microseconds,
-`retries: 0` and `SnmpBackend::Auto`. The timeout must be positive
-and the retry count nonnegative. Writes receive one attempt. A timeout does not trigger a backend change.
+For SNMPv1 use `$client = ApcPduClient::snmpV1($host, $community);`.
+The default community is `public`. Both constructors default to `timeout: 3_000_000` microseconds
+and `retries: 0`. The timeout must be positive and the retry count nonnegative.
+Writes receive one attempt.
 
 `retries` applies per failed read batch when the provider throws `TimeoutException` or
 `ConnectionException`. Each retry must fit the remaining time budget. With `retries: 0` the
 library makes one attempt per planned batch. The reader never fetches missing fields separately
-or repeats a short response. A reported `tooBig` fails the batch. Native can split a GET inside
-[PHP's SNMP extension](https://github.com/php/php-src/blob/PHP-8.2/ext/snmp/snmp.c#L545-L551),
-so one provider call can still produce several network requests.
+or repeats a short response. A reported `tooBig` fails the batch.
 
 Enable retries explicitly when a delayed reading is useful. With `retries: 3`, three timeouts
 before a successful read can add about nine seconds between outlet groups. For [minute
 telemetry](Telemetry.md), keep the default to limit the time between readings.
-
-Auto prefers `freedsx/snmp` (at least 0.5.3), then `ext-snmp`. Explicit choices require the
-selected backend. Missing dependencies raise `SnmpFreeDsxNotFoundException`,
-`SnmpNativeNotFoundException` or, for Auto, `NoSnmpClientAvailableException`.
 
 ## SNMPv3
 
@@ -48,14 +40,12 @@ Providing both selects `authPriv`. Privacy alone is invalid. The privacy passphr
 to the empty string. Algorithm names are case insensitive. SHA, SHA1 and SHA-1 are aliases,
 as are AES, AES128 and AES-128. A hyphen before a SHA digest size is optional.
 
-| Backend | Authentication | Privacy |
-| --- | --- | --- |
-| FreeDSx | MD5, SHA, SHA224, SHA256, SHA384, SHA512 | AES, AES192, AES256, AES192BLU, AES256BLU, DES |
-| Native | MD5, SHA, SHA256, SHA512 | AES, DES |
+| Authentication | Privacy |
+| --- | --- |
+| MD5, SHA, SHA224, SHA256, SHA384, SHA512 | AES, AES192, AES256, AES192BLU, AES256BLU, DES |
 
 FreeDSx also accepts AES-192, AES-256, AES-128-CFB, AES-192-CFB, AES-256-CFB and DES-CBC.
-FreeDSx privacy needs an available OpenSSL cipher. Native support depends on the installed
-extension and Net-SNMP build. The reference profile uses SHA and AES.
+FreeDSx privacy needs an available OpenSSL cipher. The reference profile uses SHA and AES.
 
 ## Select the NPS row explicitly
 

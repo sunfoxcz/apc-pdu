@@ -5,9 +5,8 @@ x-php: &php
     dockerfile_inline: |
       FROM php:${PHP_VERSION:-8.2}-cli
       RUN apt-get update \
-          && apt-get install -y --no-install-recommends libsnmp-dev libonig-dev unzip git \
+          && apt-get install -y --no-install-recommends libonig-dev unzip git \
           && if ! php -m | grep -qx mbstring; then docker-php-ext-install -j4 mbstring; fi \
-          && docker-php-ext-install snmp \
           && rm -rf /var/lib/apt/lists/*
       COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
       WORKDIR /app

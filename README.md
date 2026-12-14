@@ -4,13 +4,13 @@ Read power, current and energy, inspect wiring and control outlets on APC AP8XXX
 
 ## Install
 
-Use PHP 8.2 or newer. Install the library with FreeDSx 0.5.3 or later.
+Use PHP 8.2 or newer. Composer installs FreeDSx for SNMPv1 and SNMPv3.
 
 ```sh
-composer require sunfoxcz/apc-pdu freedsx/snmp
+composer require sunfoxcz/apc-pdu
 ```
 
-For the Native backend, enable `ext-snmp` and run `composer require sunfoxcz/apc-pdu`.
+Enable OpenSSL for SNMPv3 privacy.
 
 ## Read one outlet
 
@@ -39,7 +39,7 @@ Supply the connection variables from your configuration. For regular polls, reus
 
 ## Guides
 
-- [Connect, choose a backend and address a PDU](docs/Connection.md)
+- [Connect and address a PDU](docs/Connection.md)
 - [Read metrics, status, inventory and snapshots](docs/Metrics.md)
 - [Collect telemetry and handle gaps](docs/Telemetry.md)
 - [Control outlets, configure alarms and reset counters](docs/Control.md)

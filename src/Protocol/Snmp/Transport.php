@@ -17,7 +17,6 @@ interface Transport
         array $oids,
         array $roots,
         int $rows,
-        int $maxOids,
         ?\Closure $beforeSend = null,
     ): array;
 
