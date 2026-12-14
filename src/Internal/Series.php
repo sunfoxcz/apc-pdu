@@ -17,6 +17,7 @@ use Sunfox\ApcPdu\LoadStatus;
 use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\PduException;
 use Sunfox\ApcPdu\PowerState;
+use Sunfox\ApcPdu\Protocol\AmbiguousOutletAddressException;
 use Sunfox\ApcPdu\Protocol\Clock;
 use Sunfox\ApcPdu\Protocol\ConfiguredProvider;
 use Sunfox\ApcPdu\Protocol\Field;
@@ -292,7 +293,7 @@ final class Series
         if (
             !$this->allowPartial || $batch->operation !== 'telemetry'
             || $cause instanceof AuthenticationException || $cause instanceof InventoryMismatchException
-            || $cause instanceof UnsupportedOperationException
+            || $cause instanceof AmbiguousOutletAddressException || $cause instanceof UnsupportedOperationException
         ) {
             throw $cause;
         }

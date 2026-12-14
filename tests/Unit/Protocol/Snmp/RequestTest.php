@@ -288,24 +288,76 @@ final class RequestTest extends TestCase
         }
     }
 
-    public function testKnownMixedChainCannotRouteGuestWrites(): void
+    public function testKnownMixedChainBlocksGuestOutletReadsAndWrites(): void
     {
         $transport = new SimulatedTransport();
         $transport->overrides['4.2.1.4.1'] = 12;
-        $provider = new \Sunfox\ApcPdu\Protocol\Snmp\SnmpProvider(
-            'example',
-            $transport,
-            new \Sunfox\ApcPdu\Protocol\ReadOptions(),
-        );
-        $client = \Sunfox\ApcPdu\ApcPduClient::fromProvider($provider);
+        $client = ApcPduClient::fromProvider(new SnmpProvider('test.invalid', $transport, new ReadOptions()));
+        $guest = $client->pdu(2);
+        $outlet = $guest->outlet(5);
+        $guest->getCapabilities();
         self::assertSame(12, $client->pdu()->getOutletCount());
-        try {
-            $client->pdu(2)->outlet(5)->turnOff();
-            self::fail();
-        } catch (InvalidResponseException) {
-            self::assertSame([], $transport->writes);
-            self::assertSame([1, 3], $transport->sizes());
+        self::assertSame([3, 1], $transport->sizes());
+        $transport->clear();
+
+        $operations = [
+            $outlet->getPower(...),
+            $outlet->getState(...),
+            $guest->getInventory(...),
+            $outlet->turnOff(...),
+        ];
+        foreach ($operations as $call) {
+            try {
+                $call();
+                self::fail('Expected an ambiguous outlet address.');
+            } catch (InvalidResponseException) {
+                self::assertSame([], $transport->calls);
+                self::assertSame([], $transport->writes);
+            }
         }
+
+        self::assertSame(290.0, $guest->getPower());
+        self::assertSame(['energy_start_time' => 'time'], $outlet->getMetrics([O::EnergyStartTime]));
+        self::assertSame([1, 1], $transport->sizes());
+    }
+
+    #[TestWith([0])]
+    #[TestWith([12])]
+    public function testPartialTelemetryRejectsMixedChainBeforeOutletRequests(int $bulkRows): void
+    {
+        $transport = new SimulatedTransport();
+        $transport->overrides['4.2.1.4.1'] = 12;
+        $provider = new SnmpProvider('test.invalid', $transport, new ReadOptions(bulkRows: $bulkRows));
+        $client = ApcPduClient::fromProvider($provider);
+        $client->pdu()->getOutletCount();
+        $guest = $client->pdu(2);
+        $guest->getCapabilities();
+        $transport->clear();
+        try {
+            $guest->getTelemetry(allowPartial: true);
+            self::fail('Partial telemetry must reject ambiguous outlet addresses.');
+        } catch (InvalidResponseException) {
+            self::assertSame([$bulkRows ? 6 : 5], $transport->sizes());
+            self::assertSame([], $transport->calls[0]['roots']);
+            foreach ($transport->calls[0]['oids'] as $oid) {
+                self::assertStringStartsWith(SimulatedTransport::BASE . '4.3.1.', $oid);
+            }
+        }
+    }
+
+    public function testMatchingEarlierRowsKeepGuestIndexDespiteDifferentLaterRow(): void
+    {
+        $transport = new SimulatedTransport();
+        $transport->overrides['4.2.1.4.3'] = 12;
+        $client = ApcPduClient::fromProvider(new SnmpProvider('test.invalid', $transport, new ReadOptions()));
+        $client->pdu(1)->getOutletCount();
+        $client->pdu(3)->getOutletCount();
+        $outlet = $client->pdu(2)->outlet(5);
+        self::assertSame(29.0, $outlet->getPower());
+        $outlet->turnOff();
+        self::assertSame([1, 1, 3, 1], $transport->sizes());
+        self::assertSame([SimulatedTransport::BASE . '9.4.3.1.7.29'], $transport->calls[3]['oids']);
+        self::assertSame([['9.2.4.1.5.29', 2]], $transport->writes);
     }
 
     public function testAmbiguousSwitchRowPreventsSet(): void

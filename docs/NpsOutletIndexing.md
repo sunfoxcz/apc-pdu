@@ -17,10 +17,10 @@ library calculates `24 + 5 = 29`. If the firmware numbers entries consecutively 
 PDUs, the index would be `12 + 5 = 17` and index 29 would identify outlet 17 on row 2.
 Under that assumption a power reading could look valid while belonging to another outlet.
 
-Once the same SNMP provider has seen both totals, `$pdu->outlet(5)->setName('Server')` on
-row 2 throws `InvalidResponseException` before sending a SET. On the same row,
-`$pdu->outlet(5)->getPower()` still requests index 29. Selecting row 2 alone does not fetch
-the count on row 1. Device-level readings such as `$pdu->getPower()` use the PDU row directly.
+Once the same SNMP provider has seen both totals, `$pdu->outlet(5)->getPower()` and
+`$pdu->outlet(5)->setName('Server')` on row 2 both throw `InvalidResponseException` before
+sending a request for index 29. Selecting row 2 alone does not fetch the count on row 1.
+Device-level readings such as `$pdu->getPower()` use the PDU row directly and remain available.
 
 ### Equal totals with different switched or metered counts
 
@@ -43,10 +43,14 @@ On the selected PDU, switching requires switched outlets. Names, links and thres
 metered configuration table. A zero count for the required table raises
 `UnsupportedOperationException`. A partial count raises `InvalidResponseException`.
 
-Before an outlet SET, the SNMP provider checks previously observed **total** outlet counts
-on the selected and preceding rows. It rejects a conflicting total. It does not probe other
-rows or compare their switched and metered counts. A successful inventory read checks the
-metered status table and cannot establish the identity of a switched control entry.
+Before an outlet GET, GETBULK or SET, the SNMP provider checks previously observed **total**
+outlet counts on the selected and preceding rows. A conflicting total blocks the affected
+request. Even with `allowPartial: true`, telemetry throws if it encounters this conflict,
+including when an earlier batch already returned device measurements.
+
+The provider does not probe other rows or compare their switched and metered counts. A successful
+inventory read checks the metered status table and cannot establish the identity of a switched
+control entry.
 
 ## Verify the mapping with read-only SNMP GETs
 

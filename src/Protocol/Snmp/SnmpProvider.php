@@ -12,6 +12,7 @@ use Sunfox\ApcPdu\InvalidResponseException;
 use Sunfox\ApcPdu\OutletCommand;
 use Sunfox\ApcPdu\OutletMetric;
 use Sunfox\ApcPdu\PduException;
+use Sunfox\ApcPdu\Protocol\AmbiguousOutletAddressException;
 use Sunfox\ApcPdu\Protocol\ConfiguredProvider;
 use Sunfox\ApcPdu\Protocol\Property;
 use Sunfox\ApcPdu\Protocol\ReadBatch;
@@ -68,7 +69,7 @@ final class SnmpProvider implements ConfiguredProvider, WritableProtocolProvider
                 }
             } else {
                 $index = $field->outletNumber === null ? $row
-                    : $this->map->outletToSnmpIndex($row, $field->outletNumber, $batch->outletCount);
+                    : $this->outletIndex($row, $field->outletNumber, $batch->outletCount);
                 $oid = $this->map->outletOid($metric, $index, $row);
                 if ($batch->bulkRows && !isset($roots[$metric->value])) {
                     $roots[$metric->value] = $this->map->outletOid($metric, $index - 1, $row);
@@ -149,12 +150,7 @@ final class SnmpProvider implements ConfiguredProvider, WritableProtocolProvider
         int|string|OutletCommand $value,
     ): void {
         $row = $capabilities->pduIndex;
-        foreach ($this->observedCounts as $observedRow => $count) {
-            if ($observedRow <= $row && $count !== $capabilities->outletCount) {
-                throw new InvalidResponseException("Ambiguous SET address for PDU $row outlet $number.");
-            }
-        }
-        $index = $this->map->outletToSnmpIndex($row, $number, $capabilities->outletCount);
+        $index = $this->outletIndex($row, $number, $capabilities->outletCount);
         $oid = match ($metric) {
             OutletMetric::State => $this->map->outletStateControlOid($index),
             OutletMetric::Name => $this->map->outletNameConfigOid($index),
@@ -166,6 +162,16 @@ final class SnmpProvider implements ConfiguredProvider, WritableProtocolProvider
         };
         $raw = $value instanceof OutletCommand ? $value->value : $value;
         $this->set($oid, $raw, "PDU $row outlet $number $metric->value");
+    }
+
+    private function outletIndex(int $row, int $number, int $outletCount): int
+    {
+        foreach ($this->observedCounts as $observedRow => $count) {
+            if ($observedRow <= $row && $count !== $outletCount) {
+                throw new AmbiguousOutletAddressException("Ambiguous address for PDU $row outlet $number.");
+            }
+        }
+        return $this->map->outletToSnmpIndex($row, $number, $outletCount);
     }
 
     private function set(string $oid, int|string $value, string $target): void
