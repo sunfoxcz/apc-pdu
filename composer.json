@@ -21,7 +21,9 @@
     ],
     "require": {
         "php": ">=8.2",
-        "freedsx/snmp": "^0.5.3"
+        "freedsx/snmp": "^0.5.3",
+        "nette/command-line": "^2.0.1",
+        "symfony/dotenv": "^7.4 || ^8.0"
     },
     "suggest": {
         "ext-openssl": "Required for SNMPv3 privacy with FreeDSx"
@@ -36,6 +38,9 @@
             "Sunfox\\ApcPdu\\": "src/"
         }
     },
+    "bin": [
+        "bin/apc-pdu"
+    ],
     "autoload-dev": {
         "psr-4": {
             "Sunfox\\ApcPdu\\Benchmark\\": "tools/telemetry/",

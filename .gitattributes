@@ -6,7 +6,8 @@
 /.idea               export-ignore
 /.phpunit*           export-ignore
 /.vscode             export-ignore
-/bin                 export-ignore
+/bin/*               export-ignore
+/bin/apc-pdu         -export-ignore
 /tests               export-ignore
 /tools               export-ignore
 /vendor              export-ignore
